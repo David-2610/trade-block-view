@@ -35,7 +35,7 @@ function obFindMount() {
   // the list: the mouse chooses (and lights) a row, a click or tap opens it; pressing a row keeps the keyboard in the field
   box.addEventListener('pointerdown', e => { if (e.target.closest('.obf-r')) e.preventDefault(); });
   box.addEventListener('pointermove', e => { const row = e.pointerType === 'mouse' && e.target.closest('.obf-r'); if (row && +row.dataset.i !== FIND.at) obFindMove(+row.dataset.i, false); });
-  box.addEventListener('click', e => { const row = e.target.closest('.obf-r'); if (row) obFindPick(+row.dataset.i); });
+  box.addEventListener('click', e => { const row = e.target.closest('.obf-r'); if (row) obFindPick(+row.dataset.i, e); });
   // it closes like every floating layer: a press outside it, a resize, the frame losing focus. A tablet's on-screen
   // keyboard only changes the height: the list stays open (the re-render keeps it)
   let lw = window.innerWidth;
@@ -162,8 +162,9 @@ function obFindAt(s, at) {
   if (T && T.el) return pt(T.x + T.w / 2, T.cy, T.el);
   return pt(G.nowX, G.laneY(s.lane), st);
 }
-function obFindPick(i) {
+function obFindPick(i, e) {
   const s = FIND.items[i]; if (!s) return;
+  if (e && growwShortcut(e, s)) return;
   FIND.pv = null; FIND.prev = null;        // the pick replaces whatever was lit
   obFindClose(); FIND.inp.blur();
   showGroww(s);
@@ -538,7 +539,10 @@ function renderLimits() {
       row.title = r.symbol;
       row.tabIndex = 0;
       row.setAttribute('role', 'button');
-      row.onclick = () => showGroww(M.bySym[r.symbol]);
+      row.onclick = e => {
+        const stock = M.bySym[r.symbol];
+        if (!growwShortcut(e, stock, row)) showGroww(stock);
+      };
       row.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); row.click(); } };
       el('b', '', row).textContent = pctStr(Number(r.change), Number.isInteger(+r.change) ? 0 : 2);
     }

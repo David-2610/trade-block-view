@@ -2387,3 +2387,50 @@ test('Groww uses an exact NSE symbol, ISIN and confirmed terminal link only', as
   assert.equal(await resolveGroww('OTHER', isin, request), null);
   assert.equal(await resolveGroww('OTHER', '', request), null);
 });
+
+test('Groww shortcut opens multiple verified terminals as inactive tabs and preserves plain clicks', async () => {
+  const vm = require('node:vm');
+  const tabs = [], handlers = {}, notices = [];
+  const document = new EventTarget();
+  document.getElementById = () => null;
+  const sender = { frameId: 0, tab: { windowId: 17 }, url: 'http://localhost:4600/app/orderblock' };
+  const chrome = {
+    tabs: { create: async tab => tabs.push(tab) },
+    runtime: {
+      onMessage: { addListener: fn => { handlers.message = fn; } },
+      sendMessage: data => new Promise(resolve => handlers.message(data, sender, resolve)),
+    },
+  };
+  const ctx = vm.createContext({
+    chrome, document, crypto, CustomEvent, URLSearchParams, setTimeout, clearTimeout,
+    location: new URL(sender.url),
+    window: { addEventListener: (name, fn) => { handlers[name] = fn; } },
+    showActionToast: toast => notices.push(toast.msg),
+    flashCardAttr() {},
+    showGroww() { notices.push('manual'); },
+    fetch: async path => {
+      const symbol = new URL(path, sender.url).searchParams.get('symbol');
+      const url = symbol === 'BAD' ? 'https://example.org/' :
+        'https://groww.in/charts/stocks/' + symbol.toLowerCase() + '?exchange=NSE';
+      return { ok: true, json: async () => ({ url }) };
+    },
+  });
+  for (const file of ['worker.js', 'bridge.js']) {
+    vm.runInContext(fs.readFileSync(path.join(__dirname, '../groww-tabs', file), 'utf8'), ctx);
+  }
+  const source = fs.readFileSync(path.join(__dirname, '../src/client/orderblock/js/fx-inspector.js'), 'utf8');
+  vm.runInContext(source.slice(source.indexOf('function growwShortcut'), source.indexOf('function obBrushHit')), ctx);
+  const stock = { s: 'ONE', isin: 'INE000A01018' };
+  assert.equal(ctx.growwShortcut({}, stock), false);
+  assert.equal(ctx.growwShortcut({ metaKey: true }, stock), true);
+  assert.ok(notices.includes('manual'));
+  for (const s of ['ONE', 'TWO', 'BAD']) {
+    const click = { isTrusted: true, button: 0, metaKey: s !== 'TWO', ctrlKey: s === 'TWO' };
+    handlers.click(click);
+    assert.equal(ctx.growwShortcut(click, { ...stock, s }), true);
+  }
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(tabs.map(t => t.url), ['one', 'two'].map(s => 'https://groww.in/charts/stocks/' + s + '?exchange=NSE'));
+  assert.ok(tabs.every(t => t.active === false && t.windowId === 17));
+  assert.ok(notices.includes('BAD · Groww unavailable'));
+});

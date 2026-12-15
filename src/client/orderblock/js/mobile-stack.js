@@ -812,6 +812,8 @@ function phRouterBind(root) {
   root.addEventListener('click', e => { if (e.detail === 0 && performance.now() - (PH.lastTap || 0) > 400) phTap(e, e.target); });
 }
 function phTap(e, target) {
+  const keyed = target.closest('[data-k]');
+  if (keyed && growwShortcut(e, M.bySym[keyed.dataset.k], keyed)) return;
   const act = target.closest('[data-act]');
   if (act && PH.root.contains(act)) { phAct(act, e); return; }   // controls (nav, counts, sheet buttons) never wait
   if (target.closest('#sheet')) return;                 // inside the sheet: never closes it
@@ -822,11 +824,6 @@ function phTap(e, target) {
   const cardSym = card && card.dataset && card.dataset.k;
   const cardStock = cardSym && PH.body && PH.body.contains(card) && M && M.bySym ? M.bySym[cardSym] : null;
   if (cardStock && !cardStock._anchor) {
-    if (e.metaKey) {
-      if (typeof e.preventDefault === 'function') e.preventDefault();
-      openUpstoxStockTab(cardStock, card);
-      return;
-    }
     if (!e._retried) copyStockCode(cardStock.s, card);
     if (e.pointerType && e.pointerType !== 'touch') { showGroww(cardStock); return; }
   }
@@ -843,14 +840,15 @@ function phTap(e, target) {
   const sec = target.closest('[data-sec]');
   if (sec) { phOpenSector(sec.dataset.sec); return; }
   const crest = target.closest('.phcrest');
-  if (crest) { const h = obPulseHit(crest, e); if (h) { if (h.kind === 'sector') phOpenSector(h.sec); else phOpenLane(M.bySym[h.sym], crest); return; } }
+  if (crest) { const h = obPulseHit(crest, e); if (h) { if (h.kind === 'sector') phOpenSector(h.sec); else if (!growwShortcut(e, M.bySym[h.sym])) phOpenLane(M.bySym[h.sym], crest); return; } }
   const F = PH.flow;
   if (F && F.el.contains(target)) {
     const r = F.el.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
     const xd = 66 + (x - F.AX) / F.fx, yd = F.yO + (y - F.padT) / F.fx, Gp = F.Gp;
     if (xd >= 56 && xd <= 704 && yd >= Gp.T0 - 2 && yd < Gp.T1 + 2) {
       const lane = clamp(Math.floor((yd - Gp.T0) / Gp.P), 0, M.lanes.length - 1);
-      phOpenLane(M.lanes[lane], target); return;
+      if (!growwShortcut(e, M.lanes[lane])) phOpenLane(M.lanes[lane], target);
+      return;
     }
   }
   // empty space: clears the selection and closes the sheet

@@ -336,7 +336,7 @@ function tileSplitNote(s) {
 function buildTile(M, T, parent, mode, defer) {
   const s = T.s, side = s.side; const pick = !!T.pick; const ev = !!s.event;
   const d = el('div', `tile ${T.key}${pick ? ' pk' : ''}${ev ? ' ev' : ''} ${side > 0 ? 'bu' : 'be'}`, parent);
-  d.dataset.k = s.s; if (!s._anchor) d.title = ev ? `${s.s} · Click to copy code · ⌘+Click to open Upstox` : `${s.s} · Bars = volume traded at each price today (5-min candles); brighter = 70% value area, POC = busiest price · ${tileSplitNote(s)} · Click to copy code · ⌘+Click to open Upstox`;
+  d.dataset.k = s.s; if (!s._anchor) d.title = ev ? `${s.s} · Click to copy code · Win or Ctrl + click for Groww` : `${s.s} · Bars = volume traded at each price today (5-min candles); brighter = 70% value area, POC = busiest price · ${tileSplitNote(s)} · Click to copy code · Win or Ctrl + click for Groww`;
   d.style.setProperty('--sc', ev ? '255,176,32' : SC[side]); d.style.setProperty('--hi', ev ? '255,176,32' : SCHI[side]);
   if (mode !== 'stack') css(d, { left: T.x, top: T.y, width: T.w, height: T.h });
   else css(d, { position: 'relative', width: '100%', height: T.h });
@@ -887,7 +887,7 @@ function buildTicket(M, TK, parent, mode) {
   const T = stack ? 1 : S.tx;
   const kk = (stack ? 1 : S.s) * S.dpr;
   const d = el('div', `ticket ${side > 0 ? 'buy' : 'sell'} p${TK.pick}${big ? ' hero' : compact ? ' compact' : ' std'}`, parent);
-  d.dataset.k = s.s; if (!s._anchor) d.title = `${s.s} · Click to copy code · ⌘+Click to open Upstox`;
+  d.dataset.k = s.s; if (!s._anchor) d.title = `${s.s} · Click to copy code · Win or Ctrl + click for Groww`;
   const demoPick = M.buyPicks[0] || M.sellPicks[0];
   if (!stack && demoPick && s.s === demoPick.s) d.setAttribute('data-hover-demo', '1');
   d.style.setProperty('--sc', rgb); d.style.setProperty('--hi', SCHI[side]); d.style.setProperty('--hot', SCHOT[side]);
@@ -1007,7 +1007,7 @@ function fitTicket(TK) {
 }
 function buildAnomaly(M, TK, parent, mode) {
   const s = TK.s; const stack = mode === 'stack'; const a = el('div', 'anom', parent); a.dataset.k = s.s;
-  if (!s._anchor) a.title = `${s.s} · Click to copy code · ⌘+Click to open Upstox`;
+  if (!s._anchor) a.title = `${s.s} · Click to copy code · Win or Ctrl + click for Groww`;
   if (!stack) css(a, { left: TK.x, top: TK.y, width: TK.w, height: TK.h }); else css(a, { position: 'relative', width: '100%', height: 54 });
   a.innerHTML = `<div class="hz"><span>⊘</span></div><div class="anin"><div class="aid"><span class="tk">${s.s}</span><span class="sub">${s.n.toUpperCase()} · ${s.sec}</span></div>` +
     `<div class="apx"><span class="pc">${pctStr(s.c)}</span><span class="lt">₹${inr(s.l)}</span></div><span class="spk"></span>` +

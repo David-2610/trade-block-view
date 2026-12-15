@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "Order Block — Groww background tabs",
+  "version": "1.0.0",
+  "description": "Open verified Groww terminals in inactive tabs from the local Order Block dashboard.",
+  "background": { "service_worker": "worker.js" },
+  "content_scripts": [{
+    "matches": ["http://localhost/*", "http://127.0.0.1/*"],
+    "run_at": "document_start",
+    "js": ["bridge.js"]
+  }]
+}

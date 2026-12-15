@@ -822,16 +822,6 @@ let _toastStartedAt = 0;
 let _toastBound = false;
 let _lastAnnouncedMsg = '';
 
-function buildUpstoxTradeUrl(s) {
-  if (s && s.et) {
-    return `https://pro.upstox.com/chart?chartSegment=NSE_EQ&chartToken=${encodeURIComponent(String(s.et))}`;
-  }
-  if (s && s.isin) {
-    return `https://upstox.com/stocks/stock/${encodeURIComponent(String(s.isin))}/`;
-  }
-  return 'https://pro.upstox.com/';
-}
-
 function flashCardAttr(cardEl, attr, durationMs = 1300) {
   if (!cardEl || !cardEl.setAttribute) return;
   const prev = _cardFlashTimers.get(cardEl);
@@ -962,7 +952,7 @@ function handleCopyResult(ok, sym, cardEl) {
       kind: 'copy',
       ico: '✓',
       msg: `Copied ${sym}`,
-      sub: 'Paste in broker · ⌘+Click opens Upstox',
+      sub: 'Win or Ctrl + click for Groww',
     });
   } else {
     flashCardAttr(cardEl, 'data-copy-err', 1300);
@@ -993,18 +983,39 @@ async function copyStockCode(sym, cardEl) {
   handleCopyResult(ok, code, cardEl);
 }
 
-function openUpstoxStockTab(s, cardEl) {
-  if (!s || !s.s || s._anchor) return;
-  const url = buildUpstoxTradeUrl(s);
-  window.open(url, '_blank', 'noopener,noreferrer');
-  flashCardAttr(cardEl, 'data-opened', 1400);
-  showActionToast({
-    kind: 'open',
-    ico: '↗',
-    msg: `Opening ${s.s} in Upstox`,
-    sub: s.et ? 'Upstox Pro chart & order pad' : (s.isin ? 'Upstox stock page' : 'Upstox Pro'),
-    durationMs: 2800,
+function growwShortcut(e, stock, card) {
+  if (!(e.metaKey || e.ctrlKey) || !stock || stock._anchor) return false;
+  if (e.cancelable) e.preventDefault();
+  const notify = (msg, sub) => showActionToast({ kind: 'open', ico: '↗', msg: stock.s + ' · ' + msg, sub });
+  if (!stock.isin) {
+    notify('Groww unavailable', 'Missing instrument ID');
+    return true;
+  }
+  const id = crypto.randomUUID();
+  const result = 'ob-groww-result-' + id;
+  const finish = event => {
+    clearTimeout(timer);
+    document.removeEventListener(result, finish);
+    if (event?.detail === true) {
+      flashCardAttr(card, 'data-opened', 1400);
+      notify('Opened on Groww', 'Background tab');
+    } else notify('Groww unavailable', 'Could not open a verified terminal');
+  };
+  const timer = setTimeout(finish, 12000);
+  document.addEventListener(result, finish);
+  const request = new CustomEvent('ob-groww-open', {
+    cancelable: true, detail: { id, symbol: stock.s, isin: stock.isin },
   });
+  if (document.dispatchEvent(request)) {
+    clearTimeout(timer);
+    document.removeEventListener(result, finish);
+    showGroww(stock);
+    notify('Background tabs need the extension', 'Ctrl + click Trade on Groww instead');
+  } else {
+    document.getElementById('obTrade')?.remove();
+    notify('Checking Groww…', 'Opening in the background');
+  }
+  return true;
 }
 
 function obBrushHit(e, refHover) {
@@ -1103,18 +1114,15 @@ function bindInteractions() {
   st.addEventListener('click', e => {
     noteFxActivity();
     const hit = obBrushHit(e, FX.hover);
-    if (hit?.sym && !e.metaKey) showGroww(M.bySym[hit.sym]);
+    const selected = hit?.sym && M.bySym[hit.sym];
+    if (growwShortcut(e, selected, e.target.closest?.('[data-k]'))) return;
+    if (selected) showGroww(selected);
     else document.getElementById('obTrade')?.remove();
     const card = e.target && e.target.closest ? e.target.closest('.ticket, .tile, .anom') : null;
     if (card) {
       const sym = card.dataset && card.dataset.k;
       const s = sym && M && M.bySym ? M.bySym[sym] : null;
       if (s && !s._anchor) {
-        if (e.metaKey) {
-          e.preventDefault();
-          openUpstoxStockTab(s, card);
-          return;
-        }
         copyStockCode(s.s, card);
         if (FX.pinned) { FX.pinned = null; applyBrush(FX.hover, e); }
         return;
