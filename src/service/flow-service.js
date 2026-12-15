@@ -113,6 +113,7 @@ class TredyeFlowService {
     this.state.topBull = [];
     this.state.topBear = [];
     this.state.allRanked = [];
+    this.breadth = null; this.closedRank = null;
     this.state.sectors = [];
     this.state.oiLive = 0;
     this.state.orderflowMeta = {
@@ -492,28 +493,37 @@ class TredyeFlowService {
       };
     }
 
-    const secStatsMap = new Map();
-    for (const c of all) {
-      const sec = String(c.sector || 'OTHER').toUpperCase();
-      if (!secStatsMap.has(sec)) {
-        secStatsMap.set(sec, { sec, sumChg: 0, adv: 0, n: 0 });
+    // Aggregate breadth once per ranked batch, shared across all scanner views.
+    let allSectors, advances, declines;
+    if (Object.isFrozen(all) && this.breadth?.source === all) {
+      ({ allSectors, advances, declines } = this.breadth);
+    } else {
+      const secStatsMap = new Map();
+      advances = 0; declines = 0;
+      for (const c of all) {
+        const sec = String(c.sector || 'OTHER').toUpperCase();
+        if (!secStatsMap.has(sec)) {
+          secStatsMap.set(sec, { sec, sumChg: 0, adv: 0, n: 0 });
+        }
+        const st = secStatsMap.get(sec);
+        const chg = Number(c.chgPct || 0);
+        if (chg > 0) advances++; else if (chg < 0) declines++;
+        st.sumChg += chg;
+        if (chg > 0 || (chg === 0 && c.side !== 'BEAR')) st.adv += 1;
+        st.n += 1;
       }
-      const st = secStatsMap.get(sec);
-      const chg = Number(c.chgPct || 0);
-      st.sumChg += chg;
-      if (chg > 0 || (chg === 0 && c.side !== 'BEAR')) st.adv += 1;
-      st.n += 1;
+
+      allSectors = [...secStatsMap.values()]
+        .map(s => ({
+          sec: s.sec,
+          chg: Number((s.sumChg / Math.max(1, s.n)).toFixed(2)),
+          adv: s.adv,
+          n: s.n,
+        }))
+        .sort((a, b) => b.chg - a.chg);
+
+      this.breadth = { source: all, allSectors, advances, declines };
     }
-
-    const allSectors = [...secStatsMap.values()]
-      .map(s => ({
-        sec: s.sec,
-        chg: Number((s.sumChg / Math.max(1, s.n)).toFixed(2)),
-        adv: s.adv,
-        n: s.n,
-      }))
-      .sort((a, b) => b.chg - a.chg);
-
     const sectorFiltered =
       normSector && normSector !== 'ALL'
         ? all.filter(c => String(c.sector || 'OTHER').toUpperCase() === normSector)
@@ -521,18 +531,23 @@ class TredyeFlowService {
 
     const day = sessionDay(nowMs);
     const baseline = sort === 'RVOL' ? this.volumeHistory.averages(day, nowMs, sessionOpen) : null;
-    const scanned = scan(sectorFiltered, filters, sort, day, nowMs, sessionOpen, baseline);
-    const rawBulls = [], cappedBulls = [];
-    const rawBears = [], cappedBears = [];
-    const limits = [];
-    for (const c of scanned.rows) {
-      const chg = Number(c.chgPct || 0);
-      const isBull = chg > 0 || (chg === 0 && c.side !== 'BEAR');
-      const band = circuitSide(c);
-      if (band) {
-        limits.push({ symbol: c.symbol, change: c.chgPct, band });
-        (isBull ? cappedBulls : cappedBears).push(c);
-      } else (isBull ? rawBulls : rawBears).push(c);
+    const closedKey = !sessionOpen && Object.isFrozen(all) && JSON.stringify([day, normSector, sort, filters]);
+    const cached = closedKey && this.closedRank?.key === closedKey && this.closedRank.source === all
+      ? this.closedRank : null;
+    const scanned = cached?.scanned || scan(sectorFiltered, filters, sort, day, nowMs, sessionOpen, baseline);
+    const rawBulls = cached ? cached.bulls.slice() : [], cappedBulls = cached?.cappedBulls || [];
+    const rawBears = cached ? cached.bears.slice() : [], cappedBears = cached?.cappedBears || [];
+    const limits = cached?.limits || [];
+    if (!cached) {
+      for (const c of scanned.rows) {
+        const chg = Number(c.chgPct || 0);
+        const isBull = chg > 0 || (chg === 0 && c.side !== 'BEAR');
+        const band = circuitSide(c);
+        if (band) {
+          limits.push({ symbol: c.symbol, change: c.chgPct, band });
+          (isBull ? cappedBulls : cappedBears).push(c);
+        } else (isBull ? rawBulls : rawBears).push(c);
+      }
     }
 
     const counts = {
@@ -542,13 +557,18 @@ class TredyeFlowService {
       universeTotal: all.length,
     };
 
-    for (const active of [rawBulls, rawBears]) {
-      const bull = active === rawBulls;
-      const compare = (a, b) => compareOrderBlockCandidates(a, b, bull, sort);
-      if (sort === 'MAX_GAINS') rankMovers(active, bull, compare);
-      else active.sort(scanned.compare || compare);
+    if (!cached) {
+      for (const active of [rawBulls, rawBears]) {
+        const bull = active === rawBulls;
+        const compare = (a, b) => compareOrderBlockCandidates(a, b, bull, sort);
+        if (sort === 'MAX_GAINS') rankMovers(active, bull, compare);
+        else active.sort(scanned.compare || compare);
+      }
+      this.closedRank = closedKey ? {
+        source: all, key: closedKey, scanned, bulls: rawBulls.slice(), bears: rawBears.slice(), cappedBulls, cappedBears, limits,
+      } : null;
+      limits.sort((a, b) => Math.abs(b.change) - Math.abs(a.change));
     }
-    limits.sort((a, b) => Math.abs(b.change) - Math.abs(a.change));
 
     const maxContendersPerSide = Math.min(28, rawBulls.length);
     const maxBearContenders = Math.min(28, rawBears.length);
@@ -581,9 +601,7 @@ class TredyeFlowService {
     const marketOpenNow = sessionOpen;
     const formatStock = (c, idx, total, isBull) => {
       const ltp = Number(c.ltp || 100);
-      let chg = Number(c.chgPct || 0);
-      if (isBull && chg <= 0) chg = 0.08;
-      if (!isBull && chg >= 0) chg = -0.08;
+      const chg = Number(c.chgPct || 0);
 
       const prev = Number(c.prev || ltp / (1 + chg / 100));
       const cp = Number((ltp - prev).toFixed(2));
@@ -627,8 +645,8 @@ class TredyeFlowService {
         ),
       };
 
-      const lanePath = compactIntradayPath(this.livePaths.candles(c.symbol, Date.now(), 3), c.prev || prev, 3, {
-        day: sessionDay(Date.now()),
+      const lanePath = compactIntradayPath(this.livePaths.candles(c.symbol, nowMs, 3), c.prev || prev, 3, {
+        day,
       });
       if (lanePath) item.q = lanePath;
 
@@ -643,7 +661,7 @@ class TredyeFlowService {
         oiK: c.futOiKind || null,
         imb: num(c.imb),
         cvd: num(c.cvd),
-        la: tradeAgeSec(c.lastTradeAt, Date.now(), marketOpenNow),
+        la: tradeAgeSec(c.lastTradeAt, nowMs, marketOpenNow),
       };
 
       if (isTop && candleMap.has(c.symbol)) {
@@ -688,7 +706,7 @@ class TredyeFlowService {
           ? 'No matching RVOL history. At least three prior sessions at this time are needed.'
           : 'No stocks match this sector, side and scanner. Adjust the ranges or reset filters.',
         scanner: { matches: stocksOut.length, missing: scanned.missing, stale: scanned.stale,
-          advances: allSectors.reduce((sum, sector) => sum + sector.adv, 0),
+          advances, declines,
           estimated: scanned.rows.filter(r => r.liquidity.estimated).length },
         sourceMode: this.state.sourceMode,
         authStatus: this.state.authStatus,
@@ -915,7 +933,7 @@ class TredyeFlowService {
 
       this.state.topBull = topBullCards;
       this.state.topBear = topBearCards;
-      this.state.allRanked = ranked.rankedStocks.map(({ stock, flow }) => this.enrichCardItem(stock, flow));
+      this.state.allRanked = Object.freeze(ranked.rankedStocks.map(({ stock, flow }) => this.enrichCardItem(stock, flow)));
       this.state.lastPollAt = Date.now();
       this.state.nextPollAt = Date.now() + intervalMs;
       this.state.pollCount += 1;
@@ -1256,7 +1274,7 @@ class TredyeFlowService {
     this.state.sectors = ranked.sectors;
     this.state.topBull = ranked.topBull.map(({ stock, flow }) => this.enrichCardItem(stock, flow));
     this.state.topBear = ranked.topBear.map(({ stock, flow }) => this.enrichCardItem(stock, flow));
-    this.state.allRanked = ranked.rankedStocks.map(({ stock, flow }) => this.enrichCardItem(stock, flow));
+    this.state.allRanked = Object.freeze(ranked.rankedStocks.map(({ stock, flow }) => this.enrichCardItem(stock, flow)));
     this.state.lastPollAt = Date.now();
   }
 

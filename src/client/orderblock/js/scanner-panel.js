@@ -14,13 +14,25 @@ window.openScanner = function (feed) {
     ['spread', 'Maximum bid–ask spread', '% of midpoint'],
     ['depth', 'Minimum market depth', 'shares at each best quote'],
   ];
-  panel.innerHTML = '<form><strong>Stock filters</strong><output></output><div class="ranges"></div>' +
+  panel.innerHTML = '<form><button type="button" aria-label="Close filters" style="float:right">×</button><strong>Stock filters</strong><output></output><div class="ranges"></div>' +
     '<small>Value uses reported turnover or an estimate from session volume × quoted VWAP. Spread and depth require valid two-sided quotes. Missing or stale readings are excluded from active ranges.</small>' +
     '<small>RVOL compares cumulative volume with 3–20 prior sessions in the same five-minute interval, or at close.</small>' +
     '<footer><button type="button" id="obReset">Reset Filters</button><button type="submit">Apply Filters</button></footer></form>';
   document.body.appendChild(panel);
   const form = panel.querySelector('form');
+  form.querySelector('button').onclick = () => panel.remove();
   const saved = feed.preferences || {};
+  if (document.body.classList.contains('stacked')) {
+    const group = document.createElement('div');
+    for (const [key, id] of [['sector', 'obSecSel'], ['sort', 'obSortSel']]) {
+      const select = document.getElementById(id).cloneNode(true);
+      select.removeAttribute('id');
+      select.value = feed.filter[key];
+      select.onchange = () => feed.load({ [key]: select.value });
+      group.appendChild(select);
+    }
+    panel.querySelector('output').after(group);
+  }
   const controls = specs.map(([key, title, unit, start]) => {
     const row = document.createElement('div');
     row.className = 'ob-range';
@@ -55,7 +67,7 @@ window.openScanner = function (feed) {
     feed.preferences = preferences;
     feed.filters = filters;
     try { localStorage.setItem('ob_scanner_v1', JSON.stringify({preferences, filters})); } catch {}
-    panel.close();
+    panel.close(); panel.remove();
     if (changed) feed.load({ filters });
   }
   form.onsubmit = e => {

@@ -515,7 +515,7 @@ function obQuietSweep() {
   document.querySelectorAll(".ticket[data-k]").forEach(d => obQuietBadge(d, M.bySym[d.dataset.k]));
 }
 // one timer for the page (desktop and phone; obControlsMount runs on every render)
-setInterval(() => { if (!document.hidden && !S.quiet) obQuietSweep(); }, 1000);
+setInterval(() => { if (!document.hidden && M?.D?.meta?.sessionLive !== false) obQuietSweep(); }, 1000);
 
 function obControlsPlace(metaOverride) {
   obControlsMount();
@@ -525,13 +525,13 @@ function obControlsPlace(metaOverride) {
   const active = Object.keys(OBF_FEED.filters || {}).length;
   const total = counts.universeTotal || 0;
   OBF_FEED.summary = (info.matches ?? counts.all) + ' matching · Market ' + total +
-    (info.advances == null ? '' : ' (' + info.advances + ' up, ' + (total - info.advances) + ' down/flat)') +
+    (info.advances == null ? '' : ' (' + info.advances + ' up, ' + info.declines + ' down, ' + (total - info.advances - info.declines) + ' flat)') +
     (info.stale ? ' · ' + info.stale + ' stale' : '') + (info.missing ? ' · ' + info.missing + ' missing' : '') +
     (info.estimated ? ' · VWAP estimates in use' : '');
   for (const id of ['obFilters', 'obMobileFilters']) {
     const btn = document.getElementById(id);
     if (!btn) continue;
-    btn.textContent = 'Filters' + (active ? ' (' + active + ')' : '');
+    btn.textContent = 'Filters' + (active ? ' (' + active + ') · ' + (info.matches ?? counts.all) : '');
     btn.title = OBF_FEED.summary;
     btn.classList?.toggle('active', !!active);
   }
@@ -567,13 +567,15 @@ const TX_REAL = 11.6, TX_MAX = 1.39;
 const FOOT_TXT = '';
 function renderLimits() {
   const old = document.getElementById('obLimits');
+  const signature = JSON.stringify([M?.sideMode, M?.D?.limits, S.stacked]);
+  if (old && old._signature === signature) return old.offsetWidth;
   const offsets = Array.from(old?.querySelectorAll('section') || [], e => e.scrollTop);
   old?.remove();
   const rows = (M?.D.limits || []).filter(r =>
     M.sideMode === 'ALL' || r.band === (M.sideMode === 'BULL' ? 'upper' : 'lower'));
   if (!rows.length) return 0;
   const root = el('aside', 'ob-limits', S.stacked ? $('#stack') : document.body);
-  root.id = 'obLimits';
+  root.id = 'obLimits'; root._signature = signature;
   root.setAttribute('aria-label', 'Stocks at current price limits');
   let index = 0;
   for (const band of ['upper', 'lower']) {
@@ -635,6 +637,9 @@ window.addEventListener('storage', e => {
   OBF_FEED.mode = e.newValue || 'balanced';
   if (M && !document.hidden) rerender();
 });
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && M && S.mode !== OBF_FEED.mode) rerender();
+});
 function renderStage() {
   const st = $('#stage'), obKeep = obFindKeep();
   const prevHover = typeof FX !== 'undefined' && !FX.pinned && FX.hover ? obFindCopy(FX.hover) : null;
@@ -671,19 +676,12 @@ function obSnapDigest(d) {
     ct.all || 0, ct.bull || 0, ct.bear || 0, JSON.stringify(d.limits || []),
     (d.sectors || []).map(x => `${x.sec}:${x.chg}:${x.n}`).join(','),
   ];
-  for (let i = 0; i < d.stocks.length; i++) {
-    const s = d.stocks[i], x = s.x;
-    parts.push(
-      `${s.s}:${s.l}:${s.c}:${s.top ? 1 : 0}:${s.g}:${s.bu || ''}:${s.setupScore || 0}:${s.strengthScore || 0}:${x && x.ob ? x.ob.join(',') : ''}:${x && x.k && x.k.c ? x.k.c.length : 0}:${obAggrSig(x && x.a)}`
-    );
-  }
+  // Include intraday paths, full candles, depth-derived readings and OI too.
   return parts.join('|');
 }
-// the buy/sell split changes on every live tick without the price or candles changing: fold its totals in
-function obAggrSig(a) {
-  if (!a || !Array.isArray(a.b)) return '';
-  let b = 0, s = 0; for (let i = 0; i < a.b.length; i++) { b += +a.b[i] || 0; s += +(a.s && a.s[i]) || 0; }
-  return `${a.lo},${a.hi},${b},${s}`;
+function sameQuotes(a, b) {
+  return a.length === b.length && a.every((row, i) =>
+    row === b[i] || JSON.stringify(row) === JSON.stringify(b[i]));
 }
 function clearEmptyState() {
   if (document.body && document.body.classList && typeof document.body.classList.remove === 'function') document.body.classList.remove('ob-no-data');
@@ -693,7 +691,11 @@ function clearEmptyState() {
 function renderEmptyState(d) {
   document.getElementById('obTrade')?.remove();
   document.getElementById('obLimits')?.remove();
+  if (PH.sh?.open) phSheetClose();
   M = null; G = null; STAGE_STARTED = false; PH.gen++;
+  PH.frames.clear(); PH.obs.forEach(obs => obs.disconnect()); PH.obs = [];
+  if (PH.page) { PH.page.innerHTML = ''; PH.body = null; }
+  PULSE = null;
   if (typeof hideInspector === 'function') hideInspector();
   if (typeof FX !== 'undefined') { FX.hover = null; FX.pinned = null; FX.running = false; FX.show = false; }
   ['crest', 'plumeWrap', 'chips', 'idxTags', 'ladderWrap', 'nodes', 'tiles', 'bridges', 'tickets', 'fxWrap'].forEach(id => {
@@ -729,6 +731,12 @@ function renderEmptyState(d) {
   const heading = box.querySelector('h2'), badge = box.querySelector('.ob-empty-badge');
   if (heading) heading.textContent = empty ? 'No matching stocks' : 'No Market Data';
   if (badge) badge.textContent = empty ? 'SCANNER' : 'NO DATA';
+  if (empty && !box.querySelector('.ob-edit-filters') && box.querySelector('.ob-empty-actions')) {
+    const edit = el('button', 'ob-edit-filters', box.querySelector('.ob-empty-actions'), 'Edit filters');
+    edit.onclick = () => document.getElementById('obFilters')?.click();
+  }
+  const editFilters = box.querySelector('.ob-edit-filters');
+  if (editFilters) editFilters.hidden = !empty;
   const retry = document.getElementById('obEmptyRetryBtn');
   if (retry) retry.hidden = empty;
   const settings = box.querySelector('a');
@@ -744,6 +752,7 @@ function boot() {
   if (OB_PEEK) { obPeekBoot(); return; }
   const d = OBF_FEED.data;
   if (!d || !Array.isArray(d.stocks) || !d.stocks.length) {
+    document.body.classList.toggle("stacked", window.innerWidth < 800 || window.innerWidth / window.innerHeight < 1.05);
     obControlsMount();
     obControlsPlace(d && d.meta);
     renderEmptyState(d);
@@ -757,7 +766,7 @@ function boot() {
   computeScale();
   document.body.classList.toggle('stacked', S.stacked); document.documentElement.classList.toggle('stacked', S.stacked);
   const go = () => {
-    if (STAGE_STARTED) return;
+    if (STAGE_STARTED || !M) return;
     if (!window.innerWidth || !window.innerHeight) return;   // no size yet: the resize handler starts it
     STAGE_STARTED = true; computeScale(); document.body.classList.toggle('stacked', S.stacked); document.documentElement.classList.toggle('stacked', S.stacked);
     try {
@@ -782,7 +791,7 @@ function boot() {
 }
 let LATE_FONTS = false;
 function lateFonts() {
-  if (LATE_FONTS) return; LATE_FONTS = true;
+  if (LATE_FONTS || !M) return; LATE_FONTS = true;
   const doIt = () => { if (!M) return; if (FX.show) { setTimeout(doIt, 300); return; } rerender(); };
   doIt();
 }
@@ -802,6 +811,79 @@ function rerender(resize) {
     }
   } catch (e) { console.warn('rerender failed', e); }
 }
+// Retain the mosaic, detail panels, connections and interaction bindings
+// while ranks are stable. Repaint only the columns and layers whose inputs changed.
+function refreshLayers(prev, next) {
+  const a = prev.D, b = next.D;
+  if (a.stocks.length !== b.stocks.length || a.meta.el !== b.meta.el ||
+      a.meta.session !== b.meta.session || a.meta.sessionLive !== b.meta.sessionLive ||
+      JSON.stringify(a.meta.filter) !== JSON.stringify(b.meta.filter) ||
+      JSON.stringify(a.limits) !== JSON.stringify(b.limits) || S.mode !== OBF_FEED.mode) return false;
+  const changed = new Set();
+  const sectors = JSON.stringify(a.sectors) !== JSON.stringify(b.sectors);
+  let graph = sectors, crest = sectors, ladder = false;
+  for (let i = 0; i < a.stocks.length; i++) {
+    const x = a.stocks[i], y = b.stocks[i];
+    if (x.s !== y.s || x.top !== y.top || x.g !== y.g || x.p !== y.p) return false;
+    if (x.top && (JSON.stringify(x) !== JSON.stringify(y) || prev.bySym[x.s].secChg !== next.bySym[x.s].secChg)) {
+      changed.add(x.s);
+      if (JSON.stringify(x.x) !== JSON.stringify(y.x)) graph = true;
+    }
+    if (x.c !== y.c || x.w !== y.w) graph = crest = ladder = true;
+    if (x.metric !== y.metric || x.strengthScore !== y.strengthScore || x.flowAgree !== y.flowAgree || x.setupScore !== y.setupScore) ladder = true;
+    if (x.bu !== y.bu || x.f?.oi !== y.f?.oi || JSON.stringify(x.q) !== JSON.stringify(y.q)) graph = true;
+  }
+  if (changed.size && !G.tiles.every(t => t.el?.isConnected)) return false;
+  const keep = obFindKeep();
+  for (const t of [...G.tiles, ...G.tickets]) t.s = next.bySym[t.s.s];
+  if (changed.size) {
+    const geometry = layout(S.Hd, next);
+    const maxDelta = Math.max(...next.selected.map(s => Math.abs(s.delta)));
+    const rebuild = [];
+    for (const tile of G.tiles) {
+      const pos = geometry.tileBy[tile.s.s];
+      if (tile.h !== pos.h || tile.y !== pos.y) ladder = graph = true;
+      else if (!changed.has(tile.s.s)) {
+        if (tile.dmax !== maxDelta) { tile.dmax = maxDelta; drawTileCanvas(tile, 1e9); }
+        continue;
+      }
+      const fs = tile.tkFit?.fs;
+      tile.el.remove(); tile.ret?.remove();
+      Object.assign(tile, pos);
+      buildTile(next, tile, $('#tiles'), 'stage', true);
+      if (fs && tile.tkEl) {
+        tile.tkFit = tickerFit(tile.s.s, fs, tile.sp.tkAvail, tile.sp.floor);
+        applyTicker(tile.tkEl, tile.tkFit);
+      }
+      rebuild.push(tile);
+    }
+    rebuild.forEach(readTilePlate);
+    rebuild.forEach(finishTile);
+    for (const ticket of G.tickets) {
+      if (!changed.has(ticket.s.s)) continue;
+      ticket.el.remove(); ticket.accEl = null;
+      buildTicket(next, ticket, $('#tickets'), 'stage');
+      fitTicket(ticket);
+    }
+  }
+  if (crest) buildCrest(next, G, $('#crest'));
+  else if (PULSE?.P) for (const dot of PULSE.P.dots) dot.s = next.bySym[dot.s.s];
+  if (sectors) buildChips(next, G, $('#chips'));
+  if (graph) {
+    G._pctScale = false;
+    const pw = $('#plumeWrap'); pw.innerHTML = '';
+    drawAxis(next, G, pw); drawPlume(next, G, pw); drawWalls(next, G, pw);
+    buildFx(); wakeFx(true);
+  }
+  if (ladder) {
+    const lw = $('#ladderWrap'); lw.innerHTML = ''; lw._lens = null;
+    drawLadder(next, G, lw); drawLens(next, G, lw, null); drawSpine(next, G, lw);
+  }
+  obControlsPlace(); obFindRestore(keep);
+  const ck = $('#clockT'); if (ck) ck.textContent = obClock();
+  if (!FX.pinned && FX.hover) obRestoreHoverAfterRender(FX.hover);
+  return true;
+}
 var OB_SWAP_HOLD = null;   // set by the side pills while the old view slides out
 OBF_FEED.onUpdate = function (d) { if (OB_SWAP_HOLD) { OB_SWAP_HOLD.d = d; return; }
   if (FX.show) { setTimeout(() => { if (OBF_FEED.data === d) OBF_FEED.onUpdate(d); }, 300); return; }
@@ -817,15 +899,28 @@ OBF_FEED.onUpdate = function (d) { if (OB_SWAP_HOLD) { OB_SWAP_HOLD.d = d; retur
     return;
   }
   clearEmptyState();
+  // Age advances independently of price and is read by the existing quiet
+  // badge timer. It should not invalidate the entire chart on every tick.
+  for (const row of d.stocks) {
+    const stock = M.bySym[row.s];
+    if (stock?.f && row.f && stock.f.la !== row.f.la) stock.f.la = row.f.la;
+  }
   const sig = obSnapDigest(d);
-  if (M && !OB_PEEK && sig && M._sig === sig) {
-    M.D = d; obControlsPlace(d.meta);
+  if (M && !OB_PEEK && sig && M._sig === sig && sameQuotes(M.D.stocks, d.stocks)) {
+    // Keep the current model linked to its original quote objects for
+    // subsequent age-only events, replacing just the metadata.
+    M.D.meta = d.meta; obControlsPlace(d.meta);
     const ck = $('#clockT'); if (ck) ck.textContent = obClock();
     return;
   }
-  let m2; try { m2 = buildModel(d); } catch (e) { console.warn('model failed', e); return; }
+  let m2; try { m2 = buildModel(d, M); } catch (e) { console.warn('model failed', e); return; }
   m2._sig = sig;
+  const previous = M;
   M = m2;
+  if (!S.stacked && !OB_PEEK && G) {
+    try { if (refreshLayers(previous, m2)) return; }
+    catch (error) { console.warn('Restoring stage after incremental update', error); }
+  }
   if (OB_PEEK) { if (PEEK) obPeek(PEEK); } else rerender();
 };
 OBF_FEED.ready.then(function () { if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot(); });

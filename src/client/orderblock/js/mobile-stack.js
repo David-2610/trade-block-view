@@ -110,6 +110,11 @@ function renderStack() {
   document.documentElement.style.setProperty('--tx', 1);
   PH.risen = S.risen || (S.risen = new Set());
   phSideMode();
+  if (S.quiet) {
+    PX.io?.disconnect();
+    PX.runs.clear(); PX.tq = []; PX.bq = [];
+    PX.awake = false; PH.frames.delete(phFxFrame);
+  }
   const gen = ++PH.gen;
   phBuild(gen).catch(e => console.warn('phone build failed', e));
 }
@@ -1182,7 +1187,7 @@ function phRows(box, list) {
   const body = box.closest('.sbody');
   let last = -1;
   function paint() {
-    const start = list.length > 60 ? Math.max(0, Math.floor(body.scrollTop / 46) - 12) : 0;
+    const start = list.length > 60 && body ? Math.min(list.length - 1, Math.max(0, Math.floor(body.scrollTop / 46) - 12)) : 0;
     if (last >= 0 && Math.abs(start - last) < 6) return;
     last = start;
     const end = Math.min(list.length, start + 60);
@@ -1303,6 +1308,12 @@ function phFxSwap() {
   }
   PX.flashes = []; PX.zc = null; PX.rev = null; PX.tq = []; PX.tnext = { 1: 0, '-1': 0 }; PX.bq = []; PX.bnext = { 1: 0, '-1': 0 }; PX.selKey = null;
   PX.comet.run = null; PX.sweep.run = null; PX.visAt = now + 300;
+  if (S.quiet) {
+    clearTimeout(PX.wt);
+    phFxPrepAll();
+    if (PH.flow) PH.drawOverlay(now);
+    return;
+  }
   phFxPaths(); phFxLayers(); phFxPrepAll(); phFxObserve();
   if (PH.flow) PH.drawOverlay(now);
   phFxWake();
@@ -1451,7 +1462,7 @@ const PX_PREP = {
 function phFxPrepAll() {
   const body = PH.body; if (!body) return;
   PX.flowOn = true; PX.lensOn = { 1: true, '-1': true };
-  if (!window.IntersectionObserver) { PH.secs.forEach(s => PH.risen.add(s.key)); PH.tiers.forEach(t => PH.risen.add(phTierKey(t))); return; }
+  if (S.quiet || !window.IntersectionObserver) { PH.secs.forEach(s => PH.risen.add(s.key)); PH.tiers.forEach(t => PH.risen.add(phTierKey(t))); return; }
   body.classList.add('phnoanim');                                   // the pre states land at once (no transition)
   PH.secs.forEach(sec => { if (PH.risen.has(sec.key)) return; try { const f = PX_PREP[sec.kind]; if (f) f(sec); } catch (e) { console.warn(e); } });
   PH.tiers.forEach(t => { if (!PH.risen.has(phTierKey(t))) phPrepTier(t); });

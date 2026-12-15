@@ -42,12 +42,26 @@ function isAllowedLocalHost(hostHeader, boundPort) {
 
 function createDashboardServer(appController) {
   const sseClients = new Set();
+  // Keep the full event contract for other clients. The stage consumes
+  // connection health and a revision timestamp, never alert lists or ticks.
+  function stageState(data) {
+    const up = data.upstox || data.broker || {};
+    return { lastPollAt: data.lastPollAt, sourceMode: data.sourceMode, open: data.market?.open,
+      upstox: { wsConnected: up.wsConnected, tokenExpired: up.tokenExpired, lastTickAt: up.lastTickAt } };
+  }
 
   function broadcast(event, data) {
-    const msg = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
+    let msg, compact;
     for (const client of sseClients) {
       try {
-        client.write(msg);
+        if (client.stageOnly && event !== 'upstox') {
+          if (event !== 'state') continue;
+          compact ??= 'event: state\ndata: ' + JSON.stringify(stageState(data)) + '\n\n';
+          client.write(compact);
+        } else {
+          msg ??= 'event: ' + event + '\ndata: ' + JSON.stringify(data) + '\n\n';
+          client.write(msg);
+        }
       } catch {
         sseClients.delete(client);
       }
@@ -100,7 +114,9 @@ function createDashboardServer(appController) {
       'Cache-Control': 'no-cache, no-transform',
       Connection: 'keep-alive',
     });
-    res.write(`event: state\ndata: ${JSON.stringify(appController.getSseState ? appController.getSseState() : appController.getPublicState())}\n\n`);
+    res.stageOnly = req.query.view === 'stage';
+    const initial = appController.getSseState ? appController.getSseState() : appController.getPublicState();
+    res.write('event: state\ndata: ' + JSON.stringify(res.stageOnly ? stageState(initial) : initial) + '\n\n');
     sseClients.add(res);
     req.on('close', () => sseClients.delete(res));
   });

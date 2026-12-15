@@ -107,7 +107,7 @@ function obGap(sec) { sec = Math.round(sec); return sec < 60 ? sec + 's' : sec <
 function obOpenMin() { const o = obMeta().open || '09:15'; return +o.slice(0, 2) * 60 + +o.slice(3, 5); }
 function obEl() { const e = obMeta().el; return e > 0 ? Math.min(e, NT) : NT; }
 function obClock() { return obMeta().clock || '15:30:00'; }
-function obState() { return obMeta().status === 'live' ? 'LIVE' : 'CLOSE'; }
+function obState() { return obMeta().status === 'live' && obMeta().sessionLive !== false ? 'LIVE' : 'CLOSE'; }
 function obEndLabel() { return fmtMin(obOpenMin() + obEl()); }
 function obAxisLabels() {
   const o = obOpenMin(), e = obEl(), out = [[0, fmtMin(o)]];
@@ -468,9 +468,13 @@ function obPeek(q) {
 
 /* ================= data model (deterministic synthetic) ================= */
 const NT = 375; // 1-min steps 09:15 -> 15:30
-function buildModel(D) {
+function buildModel(D, previous) {
   const M = { D };
-  const sideMode = (D.meta && D.meta.filter && D.meta.filter.side) || (window.OBF_FEED && window.OBF_FEED.filter && window.OBF_FEED.filter.side) || "ALL";
+  const canReuse = previous && previous.stocks.length > 300 && D.meta?.el === previous.D.meta?.el &&
+    D.meta?.session === previous.D.meta?.session;
+  let sideMode = (D.meta && D.meta.filter && D.meta.filter.side) || (window.OBF_FEED && window.OBF_FEED.filter && window.OBF_FEED.filter.side) || "ALL";
+  if (sideMode === 'ALL' && D.meta?.filter?.sort === 'GAINERS') sideMode = 'BULL';
+  if (sideMode === 'ALL' && D.meta?.filter?.sort === 'LOSERS') sideMode = 'BEAR';
   let rawList = D.stocks.map(s => Object.assign({}, s));
   if (sideMode === "BULL") {
     rawList = rawList.filter(s => s.g === "bull");
@@ -543,6 +547,15 @@ function buildModel(D) {
   stocks.forEach(s => {
     const r = rng(s.s, 'path');
     s.beta = 0.6 + 0.7 * r(); s.sig = 0.35 + 0.25 * Math.abs(s.c); s.rr = r();
+    if (canReuse && fastHerd && !s.sel) {
+      const old = previous.bySym[s.s];
+      if (old && !old.sel && old.c === s.c && old.sec === s.sec &&
+          old.secChg === secMap[s.sec]?.chg && JSON.stringify(old.q) === JSON.stringify(s.q)) {
+        s.pct = old.pct; s.pctReal = old.pctReal; s.tb = old.tb;
+        if (old.l === s.l) s.P = old.P;
+        return;
+      }
+    }
     s.B = fastHerd && !s.sel && !s.event ? null : bridge(rng(s.s, 'bb'), NT, 1, 6);
     const rt = rng(s.s, 'stagger');
     s.Mlag = fastHerd && !s.sel && !s.event ? null : lagged(-8 + 30 * rt());
@@ -575,6 +588,7 @@ function buildModel(D) {
   let damp = 1;
   const genPaths = () => {
     stocks.forEach(s => {
+      if (fastHerd && s.pct) return;
       const pct = new Float64Array(NT + 1);
       if (s.event) {
         const r = rng(s.s, 'crash'); const nz = bridge(r, NT, .6, 2);
@@ -620,11 +634,12 @@ function buildModel(D) {
   }
   // real paths replace the modelled ones wherever the feed has candles (prices, VWAP and the lanes follow)
   let nReal = 0;
-  stocks.forEach(s => { const r = obRealPct(s); if (r) { s.pctReal = r; s.pct = Float64Array.from(r); nReal++; } });
+  stocks.forEach(s => { if (s.pctReal) { nReal++; return; } const r = obRealPct(s); if (r) { s.pctReal = r; s.pct = Float64Array.from(r); nReal++; } });
   M.realLanes = nReal;
 
   /* ---- price paths ---- */
   stocks.forEach(s => {
+    if (s.P) return;
     const P = new Float64Array(NT + 1);
     for (let t = 0; t <= NT; t++) P[t] = s.c ? s.base + (s.l - s.base) * s.pct[t] / s.c : s.l * (1 + s.pct[t] / 100);
     P[NT] = s.l; s.P = P;
@@ -686,7 +701,7 @@ function buildModel(D) {
     for (let t = tS; t <= NT; t++) { const w = smoothstep(tS, tS + 10, t); s.P[t] = (1 - w) * s.P[t] + w * scr[t]; }
     s.P[NT] = s.l;
     s.pctRaw = Float64Array.from(s.pct);
-    for (let t = tS; t <= NT; t++) s.pct[t] = (s.P[t] - s.base) / (s.l - s.base) * s.c;
+    for (let t = tS; t <= NT; t++) s.pct[t] = s.c ? (s.P[t] - s.base) / (s.l - s.base) * s.c : (s.P[t] / s.base - 1) * 100;
     s.pct[NT] = s.c;
     // plume path: keep only a hint of the late OB retest (the warped axis turns it into tall spikes), and
     // draw the breakout leg as a sculpted ~2-hour slope (the warped axis turns a 19-min impulse into a cliff).
@@ -802,7 +817,7 @@ function buildModel(D) {
   M.mos = { bull: colsFor(bulls, M.buyPicks, true), bear: colsFor(bears, M.sellPicks, false) };
   // the picks' paths were sculpted above for the funnel story; a real path always wins on the lane
   stocks.forEach(s => {
-    if (s.pctReal) { s.pct = Float64Array.from(s.pctReal); s.pctPlume = Float64Array.from(s.pctReal); }
+    if (s.pctReal) { s.pct = s.pctReal; s.pctPlume = s.pctReal; }
     else if (!s.pctPlume) s.pctPlume = s.pct;
   });
   // the funnel's order-block box and the thread's "breakout" brightening sit at the real block's

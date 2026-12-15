@@ -347,7 +347,7 @@ function buildTile(M, T, parent, mode, defer) {
   const { cv, ctx } = localCanvas(d, w, h, (mode === 'stack' ? 1 : S.s) * S.dpr, '');
   T.cv = cv; T.ctx = ctx;
   if (!ev) cv.style.opacity = mode === 'stack' ? 1 : (COLDIM[T.key] || 1);
-  T.dmax = Math.max(...M.selected.filter(x => !x.event).map(x => Math.abs(x.delta)));
+  T.dmax = M.tileMaxDelta ??= Math.max(...M.selected.filter(x => !x.event).map(x => Math.abs(x.delta)));
   if (ev) {
     el('div', 'haz', d);
     const tx = el('div', 'evtxt', d); tx.innerHTML = `<b>${s.s}</b><span>${pctStr(s.c)}</span>`;

@@ -9,6 +9,7 @@ const { createDashboardServer } = require('../src/server/server');
 const { getOrderBlockJsBundle } = require('../src/client/orderblock');
 const wait = ms => new Promise(r => setTimeout(r, ms));
 async function run() {
+  const chrome = require('./capture-preview').findChrome();
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ob-bench-'));
   const svc = new TredyeFlowService({ dryRun: true, dbPath: path.join(tmp, 'db'), envPath: path.join(tmp, 'none') });
   svc.upstox.accessToken = '';
@@ -26,10 +27,11 @@ async function run() {
     return timings.sort((a,b)=>a-b)[3];
   };
   const mergeMs = await measure(()=>svc.mergeUpstoxTicks(batch));
+  const filterMs = await measure(()=>svc.getOrderBlockFunnelSnapshot({sort:'VOLUME_DESC',filters:{volume:[500000,5000000],price:[50,500]}}));
   const snapshotMs = await measure(()=>svc.getOrderBlockFunnelSnapshot({sector:'SEC5',sort:'FLOW_SCORE'}));
   const {server}=createDashboardServer(svc);
   server.listen(0,'127.0.0.1'); await once(server,'listening');
-  const browser=spawn(process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe',
+  const browser=spawn(chrome,
     ['--headless','--no-first-run','--disable-background-networking','--remote-debugging-pipe','--user-data-dir='+path.join(tmp,'profile')],
     {stdio:['ignore','ignore','ignore','pipe','pipe'],windowsHide:true});
   let id=0, buffer='',sessionId;
@@ -49,7 +51,7 @@ async function run() {
     if(r.exceptionDetails) throw Error(r.exceptionDetails.exception?.description);
     return r.result.value;
   };
-  const timer=setTimeout(()=>browser.kill(),45000);
+  const timer=setTimeout(()=>browser.kill(),90000);
   try {
     const {targetId}=await call('Target.createTarget',{url:'about:blank'});
     sessionId=(await call('Target.attachToTarget',{targetId,flatten:true})).sessionId;
@@ -62,11 +64,14 @@ async function run() {
       const obs=new MutationObserver(()=>{if(document.querySelectorAll('.tile').length===56){window.readyAt=performance.now();obs.disconnect()}});
       obs.observe(document,{subtree:true,childList:true});`});
     await call('Page.navigate',{url:'http://127.0.0.1:'+server.address().port+'/app/orderblock'});
-    for(let n=0;n<55 && !await evaluate('window.readyAt');n++) await wait(100);
+    for(let n=0;n<130 && !await evaluate('window.readyAt');n++) await wait(100);
     if(!await evaluate('window.readyAt')) throw Error(await evaluate(`JSON.stringify([location.href,window.err,document.body.innerText.slice(0,350),document.querySelectorAll('.tile').length])`));
     await wait(1100);
     const metrics=async()=>Object.fromEntries((await call('Performance.getMetrics')).metrics.map(m=>[m.name,m.value]));
+    const idleStart=await metrics();
+    await wait(1200);
     const before=await metrics();
+    const idleBusyPct=100*(before.TaskDuration-idleStart.TaskDuration)/(before.Timestamp-idleStart.Timestamp);
     const stats=await evaluate(`(async()=>{
       const input=document.querySelector('#obFind input'), start=performance.now();
       input.focus(); document.body.offsetHeight;
@@ -89,7 +94,63 @@ async function run() {
     await call('HeapProfiler.collectGarbage');
     const heap=(await metrics()).JSHeapUsedSize/1048576;
     const js=getOrderBlockJsBundle();
-    console.log(JSON.stringify({...stats,mergeMs,snapshotMs,heapMB:heap,blockingMs:await evaluate('window.block'),
+    const blockingMs = await evaluate('window.block');
+    if (process.argv.includes('--check')) {
+      const result=await evaluate(`(async()=>{
+        const until=async fn=>{for(let i=0;i<200;i++){if(fn())return;await new Promise(r=>setTimeout(r,50))} throw Error('Timeout '+fn+' '+window.err)};
+        const q=s=>document.querySelector(s);
+        const original = q('.tile.c5'), ticket = q('.ticket'), changed=structuredClone(OBF_FEED.data);
+        const stock=changed.stocks.find(s=>s.s===ticket.dataset.k);
+        stock.l+=.5;stock.c+=.05;stock.cp+=.5;
+        OBF_FEED.onUpdate(changed);
+        if(!original.isConnected || ticket.isConnected || document.querySelectorAll('.tile').length!==56) throw Error('unexpected tile replacement '+window.err);
+        q('#obFilters').click();
+        await until(()=>q('#obRanges[open]'));
+        let panel=q('#obRanges'), rows=panel.querySelectorAll('.ob-range');
+        rows[0].querySelector('input').click();
+        rows[0].querySelector('select').value='100000';
+        rows[0].querySelector('[data-index="0"]').value=5;
+        rows[0].querySelector('[data-index="1"]').value=50;
+        rows[1].querySelector('input').click();
+        rows[1].querySelector('[data-index="0"]').value=50;
+        rows[1].querySelector('[data-index="1"]').value=500;
+        panel.querySelector('button[type=submit]').click();
+        await until(()=>OBF_FEED.data.stocks.length<2627);
+        const matches=OBF_FEED.data.stocks.length;
+        if(!matches || OBF_FEED.data.stocks.some(s=>+s.s.slice(3)*2600<500000 || +s.s.slice(3)*2600>5000000 || s.l<50 || s.l>500)) throw Error('filter mismatch');
+        const sort=q('#obSortSel');sort.value='VOLUME_DESC';sort.dispatchEvent(new Event('change'));
+        await until(()=>OBF_FEED.data.meta.filter.sort==='VOLUME_DESC');
+        for(const g of ['bull','bear']) {
+          const selected=OBF_FEED.data.stocks.filter(s=>s.top && s.g===g);
+          if(selected.length!==28 || selected.some((s,i)=>i && s.metric>selected[i-1].metric)) throw Error('wrong sort');
+        }
+        q('#obFilters').click();
+        panel=q('#obRanges');rows=panel.querySelectorAll('.ob-range');
+        if (rows[0].querySelector('select').value!=='100000') throw Error('missing unit');
+        rows[1].querySelector('[data-index="1"]').value=51;
+        rows[1].querySelector('[data-index="0"]').value=50.99;
+        panel.querySelector('button[type=submit]').click();
+        await until(()=>q('#obEmptyState'));
+        q('.ob-edit-filters').click();
+        q('#obReset').click();
+        await until(()=>document.querySelectorAll('.tile').length===56);
+        return {matches,errors:window.err,restored:OBF_FEED.data.stocks.length};
+      })()`);
+      if(result.errors.length || result.restored!==2627) throw Error(JSON.stringify(result));
+      await call('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:2,mobile:true});
+      const mobile=await evaluate(`(async()=>{
+        for(let i=0;i<100&&!document.querySelector('#stack .phbody .tile.c5');i++)await new Promise(r=>setTimeout(r,100));
+        const tile=document.querySelector('#stack .phbody .tile.c5');
+        document.querySelector('#obMobileFilters').click();
+        await new Promise(r=>setTimeout(r,100));
+        return {tiles:document.querySelectorAll('#stack .phbody .tile').length,
+          ready:tile && getComputedStyle(tile).opacity!=='0' && !tile.closest('.phpre'),
+          panel:!!document.querySelector('#obRanges[open]'), errors:window.err};
+      })()`);
+      if (!mobile.ready || !mobile.panel || mobile.errors.length) throw Error(JSON.stringify(mobile));
+      console.log(result, mobile);
+    }
+    console.log(JSON.stringify({...stats,idleBusyPct,mergeMs,snapshotMs,filterMs,heapMB:heap,blockingMs,
       mainBusyPct:100*(after.TaskDuration-before.TaskDuration)/(after.Timestamp-before.Timestamp),
       layouts:after.LayoutCount-before.LayoutCount,bytes:Buffer.byteLength(js),gzip:gzipSync(js).length},null,2));
   } finally {
@@ -98,4 +159,3 @@ async function run() {
   }
 }
 run().catch(err=>{console.error(err);process.exit(1)});
-

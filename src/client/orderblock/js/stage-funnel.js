@@ -170,19 +170,40 @@ function obPulseModel(M, w, h, cw, top) {
   const dots = M.stocks.map(s => ({ s, x: xOf(s.c) })).sort((p, q) => p.x - q.x);
   let rs = 1;
   const rad = s => (s.pick ? 3.3 : s.sel ? 2.9 : 1.7 + 0.75 * Math.sqrt(s.w || 1)) * rs;
+  // Sorted x permits discarding older neighbours. Index the remaining
+  // candidates by vertical band and jump past collisions in 0.4 px steps.
   const swarm = () => {
-    const L = { 1: [], '-1': [] };
-    dots.forEach(d => {
-      const s = d.s, r = rad(s), Ls = L[s.side]; let off = r + 1.4;
-      for (let g = 0; g < 600; g++) {
-        const y = ys - s.side * off; let hit = false;
-        for (let i = Ls.length - 1; i >= 0; i--) { const o = Ls[i], dx = d.x - o.x; if (dx > 8) break; const dy = o.y - y, rr = o.r + r + 0.5 * rs; if (dx * dx + dy * dy < rr * rr) { hit = true; break; } }
-        if (!hit) break; off += 0.4;
+    const bands = { 1: [], '-1': [] };
+    for (const d of dots) {
+      const side = d.s.side, r = rad(d.s), bins = bands[side];
+      let off = r + 1.4;
+      const end = (side > 0 ? ys - top : h - ys) - r - .5;
+      while (off <= end || rs <= .372) {
+        const bin = Math.floor(off / 8);
+        let next = off;
+        for (let j = Math.max(0, bin - 1); j <= bin + 1; j++) {
+          const list = bins[j];
+          if (!list) continue;
+          for (let i = list.length - 1; i >= 0; i--) {
+            const other = list[i], dx = d.x - other.x;
+            if (dx > 8) break;
+            const dy = other.off - off, rr = other.r + r + .5 * rs;
+            if (dx * dx + dy * dy < rr * rr) {
+              const steps = Math.max(1, Math.ceil((dy + Math.sqrt(rr * rr - dx * dx)) / .4));
+              next = Math.max(next, off + .4 * steps);
+            }
+          }
+        }
+        if (next === off || off >= 240) break;
+        off = next;
       }
-      d.r = r; d.y = ys - s.side * off; Ls.push(d);
-    });
+      if (off > end && rs > .372) return false;
+      d.r = r; d.off = off; d.y = ys - side * off;
+      (bins[Math.floor(off / 8)] ||= []).push(d);
+    }
+    return true;
   };
-  swarm(); for (let i = 0; i < 16 && !dots.every(d => d.y - d.r >= top + 0.5 && d.y + d.r <= h - 0.5); i++) { rs *= 0.94; swarm(); }
+  while (!swarm()) rs *= .94;
   return { R, ys, x0, x1, xOf, dots, PW, nb, nr };
 }
 /* the picture at build progress f (0 → 1): dots burst out of the zero axis to their % move, counts count up */
@@ -211,7 +232,7 @@ function obPulsePaint(Z, f) {
   // dots (and the big movers' streaks), herd first, contenders over them, picks on top
   const at = d => xz + (d.x - xz) * ease(f * 1.25 - 0.25 * Math.min(1, Math.abs(d.s.c) / P.R));
   P.dots.forEach(d => {
-    const s = d.s; if (Math.abs(s.c) < 1 || s.event) return;
+    const s = d.s; if (Math.abs(s.c) < 1 || s.event || (!s.sel && S.mode === "eco")) return;
     const cx = at(d), L = Math.min(46, 0.4 * Math.abs(cx - xz)); if (L < 1) return;
     const dir = Math.sign(s.c), xa = cx - dir * L, rgb = s.sel ? SCHI[s.side] : SC[s.side], g = x.createLinearGradient(xa, 0, cx, 0);
     g.addColorStop(0, `rgba(${rgb},0)`); g.addColorStop(1, `rgba(${rgb},${s.sel ? .55 : .3})`); x.fillStyle = g; x.fillRect(Math.min(xa, cx), d.y - d.r * 0.55, L, d.r * 1.1);
@@ -222,7 +243,7 @@ function obPulsePaint(Z, f) {
     x.save();
     if (s.pick) { x.shadowColor = `rgba(${SC[sd]},1)`; x.shadowBlur = 8 * k; x.fillStyle = '#fff'; }
     else if (s.sel) { x.shadowColor = `rgba(${SC[sd]},.9)`; x.shadowBlur = 5 * k; x.fillStyle = `rgb(${SCHI[sd]})`; }
-    else { x.shadowColor = `rgba(${SC[sd]},.5)`; x.shadowBlur = 3 * k; x.fillStyle = `rgba(${SC[sd]},${0.42 + 0.3 * Math.min(1, Math.abs(s.c) / P.R)})`; }
+    else { if (S.mode === 'high') { x.shadowColor = `rgba(${SC[sd]},.5)`; x.shadowBlur = 3 * k; } x.fillStyle = `rgba(${SC[sd]},${0.42 + 0.3 * Math.min(1, Math.abs(s.c) / P.R)})`; }
     x.beginPath(); x.arc(cx, d.y, d.r, 0, 7); x.fill(); x.restore();
     if (s.pick) { x.strokeStyle = `rgba(${SCHI[sd]},.9)`; x.lineWidth = 1; x.beginPath(); x.arc(cx, d.y, d.r + 2.2, 0, 7); x.stroke(); }
   };
@@ -338,7 +359,7 @@ function obPulseRenderFrame(Z, now) {
   const { ctx, P, k } = Z, T = now / 1000;
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, Z.cv.width, Z.cv.height); ctx.drawImage(Z.st, 0, 0);
   ctx.setTransform(k, 0, 0, k, 0, 0);
-  const animOn = !(FX && (FX.userPaused || FX.winBlurred || FX.idleSleeping || S.reduced));
+  const animOn = !S.quiet && !(FX && (FX.userPaused || FX.winBlurred || FX.idleSleeping || S.reduced));
   if (Z.f >= 1 && animOn) {
     P.dots.forEach((d, i) => {
       if (!d.s.pick) return; const q = (T / 2.6 + i * 0.37) % 1;
@@ -398,7 +419,7 @@ function obPulseWake(Z) {
 /* build show: f = 0 → 1 with the plume replay (the phone's section intro too) */
 function obPulseDraw(f) {
   const Z = PULSE; if (!Z) return;
-  obPulsePaint(Z, f);
+  if (f !== 1 || Z.f !== 1) obPulsePaint(Z, f);
 }
 /* hover: the dot nearest the pointer is the stock to brush */
 function obPulseHit(box, e) {
@@ -481,6 +502,8 @@ function drawPlume(M, G, wrap) {
   const I = []; for (let c = 0; c < NC; c++) I.push(new Float32Array(NR));
   const crowd = new Float32Array(NC);               // how many names still sit inside the horn
   const hornR = G.hornR ?? G.hornK * Math.asinh(0.45 / 0.15);  // the "with the crowd" band around zero, in px
+  // Range additions avoid walking every intermediate row when a lane moves.
+  const crossings = Array.from({ length: NC }, () => new Int32Array(NR + 1));
   const prevRow = new Float32Array(M.lanes.length).fill(-1);
   M.lanes.forEach((s, si) => {
     for (let c = 0; c < NC; c++) {
@@ -491,11 +514,21 @@ function drawPlume(M, G, wrap) {
       if (r0 >= 0 && r0 < NR) I[c][r0] += w * (1 - f);
       if (r0 + 1 >= 0 && r0 + 1 < NR) I[c][r0 + 1] += w * f;
       const pr = prevRow[si];
-      if (pr >= 0) { const a = Math.min(pr, r), b = Math.max(pr, r); for (let k = Math.ceil(a) + 1; k < Math.floor(b); k++) if (k >= 0 && k < NR) I[c][k] += 0.12; }
+      if (pr >= 0) {
+        const start = Math.max(0, Math.ceil(Math.min(pr, r)) + 1);
+        const end = Math.min(NR, Math.floor(Math.max(pr, r)));
+        if (start < end) { crossings[c][start]++; crossings[c][end]--; }
+      }
       prevRow[si] = r;
     }
   });
-  for (let c = 1; c < NC; c++) for (let k = 0; k < NR; k++) I[c][k] = Math.max(I[c][k], 0.88 * I[c - 1][k]);
+  for (let c = 1; c < NC; c++) {
+    let crossing = 0;
+    for (let k = 0; k < NR; k++) {
+      crossing += crossings[c][k];
+      I[c][k] = Math.max(I[c][k] + .12 * crossing, .88 * I[c - 1][k]);
+    }
+  }
   // heat to offscreen
   const heat = document.createElement('canvas'); heat.width = cv.width; heat.height = cv.height;
   const h = heat.getContext('2d'); h.setTransform(S.k, 0, 0, S.k, -X0 * S.k, -Y0 * S.k);
@@ -532,18 +565,23 @@ function drawPlume(M, G, wrap) {
     M.hornEnv = { up: U, dn: Dn };
   }
   const neutral = hexRgb(COL.neutral);
-  const cellH = Math.max(1.2, P - 1.4);
+  // Aggregate subpixel lanes only in the decorative heat texture. All raw
+  // positions remain intact for hit testing, labels and individual paths.
+  const stride = S.mode === 'high' ? 1 : Math.max(1, Math.floor((S.mode === 'eco' ? 2 : 1) / P));
+  const cellH = Math.max(1.2, P * stride - 1.4);
   for (let c = 0; c < NC; c++) {
     const u = c / (NC - 1);
     const ta = 0.30 + 0.70 * Math.pow(u, 1.3);
     // crowd-aware tone map: when most of the market is packed into the horn the cells stay faint heat, not a blob
     const tau = 0.9 * Math.max(1, Math.pow(crowd[c] / 26, 0.85));
-    for (let k = 0; k < NR; k++) {
-      const v = 1 - Math.exp(-I[c][k] / tau); if (v < 0.03) continue;
+    for (let k = 0; k < NR; k += stride) {
+      let intensity = I[c][k];
+      for (let j = 1; j < stride && k+j < NR; j++) intensity += I[c][k+j];
+      const v = 1 - Math.exp(-intensity / tau); if (v < 0.03) continue;
       const side = k < M.nBullAll ? 1 : -1; let col = RAMP_A[side](v);
       if (Math.abs(k + 0.5 - M.nBullAll) <= 1.5) col = mixRgb(col, neutral, 0.6);
       h.fillStyle = rgbStr(col, ta * (0.12 + 0.88 * v * v) * 0.84);
-      h.fillRect(66 + c * cw, T0 + k * P + (P - cellH) / 2, cw - 1, cellH);
+      h.fillRect(66 + c * cw, T0 + k * P + (stride * P - cellH) / 2, cw - 1, cellH);
     }
   }
   ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -942,7 +980,7 @@ function drawLens(M, G, wrap, hi) {
       ctx.save(); ctx.strokeStyle = 'rgba(255,255,255,.95)'; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.moveTo(...p[0]); ctx.bezierCurveTo(...p[1], ...p[2], ...p[3]); ctx.stroke(); ctx.restore();
     }
-    return;
+    return o.cv;
   }
   ctx.clearRect(X0, Y0, W, H);
   const P = G.P;
@@ -995,6 +1033,11 @@ function drawLens(M, G, wrap, hi) {
     ctx.moveTo(x0, y1 - a); ctx.lineTo(x0, y1); ctx.lineTo(x0 + a, y1);
     ctx.moveTo(x1 - a, y1); ctx.lineTo(x1, y1); ctx.lineTo(x1, y1 - a); ctx.stroke();
   });
+  if (!hi) {
+    o.base = document.createElement('canvas');
+    o.base.width = o.cv.width; o.base.height = o.cv.height;
+    o.base.getContext('2d').drawImage(o.cv, 0, 0);
+  }
   return o.cv;
 }
 

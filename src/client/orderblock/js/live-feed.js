@@ -16,8 +16,16 @@
   feed.mode = 'balanced';
   try {
     const saved = JSON.parse(localStorage.getItem('ob_scanner_v1') || '{}');
-    feed.filters = saved.filters || {};
-    feed.preferences = saved.preferences || {};
+    const factors = [1, 1000, 100000, 10000000];
+    for (const key of ['volume', 'price', 'value', 'spread', 'depth']) {
+      const pref = saved.preferences?.[key];
+      if (!pref || !factors.includes(pref.unit) || !Array.isArray(pref.values) ||
+          pref.values.length !== 2 || !pref.values.every(v => v == null || (Number.isFinite(v) && v >= 0))) continue;
+      const pair = pref.values.map(v => v == null ? null : Number((v * pref.unit).toPrecision(15)));
+      if (pair.some(n => n != null && !Number.isFinite(n)) || (pair[1] != null && pair[0] > pair[1])) continue;
+      feed.filters[key] = pair;
+      (feed.preferences ||= {})[key] = pref;
+    }
     feed.mode = localStorage.getItem('ob_perf') || 'balanced';
   } catch {}
   var LG = window.OBF_LOGOS = { v: "", m: {} };
@@ -57,6 +65,7 @@
     }
   }
 
+  var lastReloadAt = 0, staleWhileHidden = false;
   var busy = false, revision = 0, queued = false;
   var nextRender = 0;
   function schedule() {
@@ -64,7 +73,7 @@
     const delay = feed.mode === 'eco' ? 5000 : feed.mode === 'high' ? 1000 : 2500;
     nextRender = setTimeout(function () {
       nextRender = 0;
-      if (document.hidden) staleWhileHidden = true;
+      if (typeof document !== 'undefined' && document.hidden) staleWhileHidden = true;
       else if (busy) queued = true;
       else load();
     }, Math.max(0, delay - (Date.now() - lastReloadAt)));
@@ -117,22 +126,23 @@
   // Real-time SSE subscription to local server poll cycle & Upstox connection state
   if (!PEEK && typeof EventSource !== "undefined") {
     try {
-      var es = new EventSource("/api/events");
+      var es = new EventSource("/api/events?view=stage");
       var lastPoll = 0;
       var lastTickAt = 0;
-      var lastReloadAt;
-      var staleWhileHidden = false;
+
       es.addEventListener("state", function (ev) {
         try {
           var st = JSON.parse(ev.data);
           var up = (st && (st.upstox || st.broker)) || null;
-          if (up && up.lastTickAt && up.lastTickAt !== lastTickAt) {
+          const moved = up && up.lastTickAt && up.lastTickAt !== lastTickAt;
+          if (moved) {
             lastTickAt = up.lastTickAt;
             feed.dataAt = Date.now();
           }
           if (st && st.lastPollAt && st.lastPollAt !== lastPoll) feed.dataAt = Date.now();
+          var noData;
           if (up || st) {
-            var noData = st && (st.sourceMode === "UPSTOX_ERROR" || st.sourceMode === "UPSTOX_DISCONNECTED");
+            noData = st && (st.sourceMode === "UPSTOX_ERROR" || st.sourceMode === "UPSTOX_DISCONNECTED");
             feed.status = {
               state: up && up.tokenExpired
                 ? "EXPIRED"
@@ -147,8 +157,9 @@
             if (typeof feed.onStatus === "function") feed.onStatus(feed.status);
           }
           if (st && st.lastPollAt && st.lastPollAt !== lastPoll) {
-            var now = Date.now();
-            if (lastPoll !== 0) {
+            const quiet = st.open === false && feed.data?.meta?.sessionLive === false &&
+              !moved && !noData && feed.data?.meta?.status !== 'no_data';
+            if (lastPoll !== 0 && (!quiet || Date.now() - lastReloadAt >= 300000)) {
               if (typeof document !== "undefined" && document.hidden) {
                 staleWhileHidden = true;
               } else {
@@ -163,8 +174,7 @@
         document.addEventListener("visibilitychange", function () {
           if (!document.hidden && staleWhileHidden) {
             staleWhileHidden = false;
-            lastReloadAt = Date.now();
-            load();
+            if (busy) queued = true; else load();
           }
         });
       }

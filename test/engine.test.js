@@ -2434,3 +2434,73 @@ test('Groww shortcut opens multiple verified terminals as inactive tabs and pres
   assert.ok(tabs.every(t => t.active === false && t.windowId === 17));
   assert.ok(notices.includes('BAD · Groww unavailable'));
 });
+
+test('scanner combines inclusive share, LTP, value, spread and depth bounds without LTP turnover fallback', () => {
+  const { scan, bounds } = require('../src/engine/scanner');
+  const day = '2026-12-15', now = Date.now();
+  const row = { symbol:'ABC', volume:500000, ltp:50, prev:48, quoteVwap:49,
+    book:{buy:[{price:49.99,quantity:500}],sell:[{price:50.01,quantity:200}]},
+    bookAt:now, quoteDate:day, quoteAt:now };
+  const filters = { volume:[500000,5000000], price:[50,500], value:[24500000,24500000], spread:[null,.05], depth:[200,null] };
+  const run = (override, ranges = filters) => scan([{...row,...override}],ranges,'MAX_GAINS',day,now,true);
+  assert.equal(run({}).rows[0].liquidity.estimated, true);
+  assert.equal(run({tradedValue:24500000}).rows[0].liquidity.estimated, false);
+  for (const delta of [{volume:499999},{ltp:500.01},{tradedValue:24000000},{quoteVwap:null},
+      {volume:undefined},{quoteDate:'2026-12-14'},{quoteAt:now-120001},{bookAt:now-30001},{book:null}]) {
+    assert.equal(run(delta).rows.length, 0, JSON.stringify(delta));
+  }
+  assert.equal(run({volume:undefined,book:null},{price:[null,50]}).rows.length,1);
+  assert.equal(run({volume:5000000},{volume:[500000,null]}).rows.length,1);
+  assert.equal(run({volume:1},{price:[50,null]}).rows.length,1);
+  assert.equal(run({quoteVwap:null,turnover:25000000},{value:[1,null]}).missing,1);
+  assert.throws(()=>bounds({volume:[6,5]}), RangeError);
+  assert.throws(()=>bounds({price:[-1,null]}), RangeError);
+});
+
+test('RVOL uses earlier same-slot sessions only and never invents a baseline', () => {
+  const { VolumeHistory, scan } = require('../src/engine/scanner');
+  const store = new FlowStore(':memory:');
+  try {
+    const history = new VolumeHistory(store.db);
+    const day = '2026-12-15', time = Date.parse(day+'T11:02:00+05:30');
+    for (const [date,v] of [['2026-12-09',100],['2026-12-10',200],['2026-12-11',300],[day,4000]]) {
+      history.record([{quoteDate:date, symbol:'ABC',volume:v}],date,time,true);
+    }
+    const avg = history.averages(day,time,true);
+    assert.equal(avg.get('ABC'),200);
+    assert.equal(history.averages(day,time+300000,true).size,0);
+    const out = scan([{symbol:'ABC',volume:500},{symbol:'UNKNOWN',volume:1000}],{},'RVOL',day,time,true,avg);
+    assert.equal(out.rows[0].sortValue,2.5);
+    assert.equal(out.missing,1);
+  } finally { store.close(); }
+});
+
+test('scanner reranks after sector, side and liquidity filters across the full universe', async () => {
+  const svc = new TredyeFlowService({ dryRun:true, dbPath:':memory:' });
+  svc.upstox.isConnected = () => false;
+  try {
+    svc.state.allRanked = Array.from({ length:2627 },(_,i)=>({
+      symbol:'STK'+i, sector:i%3?'IT':'BANK', ltp:100+i/10, prev:100, chgPct:(i%2?1:-1)*(1+i/1000),
+      volume:i*1000, quoteVwap:90, upperLimit:i===2501?350.1:null,
+    }));
+    for (const sort of ['GAINERS','LOSERS','MOVERS','PRICE_ASC','PRICE_DESC','VOLUME_DESC','VOLUME_ASC','VALUE','POINTS']) {
+      const snap=await svc.getOrderBlockFunnelSnapshot({sort,sector:'IT',filters:{volume:[500000,2600000]}});
+      assert.equal(snap.meta.counts.universeTotal,2627);
+      assert.equal(snap.meta.scanner.advances+snap.meta.scanner.declines,2627);
+      assert.ok(snap.stocks.every(s=>s.sec==='IT' && +s.s.slice(3)>=500 && +s.s.slice(3)<=2600));
+      assert.equal(snap.stocks.some(s=>s.top && s.s==='STK2501'),false);
+      for (const g of ['bull','bear']) {
+        const top=snap.stocks.filter(s=>s.top && s.g===g);
+        assert.equal(top.length,sort==='GAINERS'&&g==='bear'||sort==='LOSERS'&&g==='bull'?0:28);
+        assert.equal(new Set(top.map(s=>s.s)).size,top.length);
+        const dir=sort.endsWith('_ASC')||sort==='LOSERS'?1:-1;
+        assert.ok(top.every((s,i)=>!i || dir*(s.metric-top[i-1].metric)>=0));
+      }
+    }
+    const single=await svc.getOrderBlockFunnelSnapshot({side:'BEAR',sort:'PRICE_ASC',filters:{price:[120,130]}});
+    assert.ok(single.stocks.length && single.stocks.every(s=>s.g==='bear' && s.l>=120 && s.l<=130));
+    const none=await svc.getOrderBlockFunnelSnapshot({filters:{volume:[1e9,null]}});
+    assert.equal(none.meta.status,'no_matches');
+    assert.equal(none.meta.scanner.matches,0);
+  } finally { svc.store.close(); }
+});

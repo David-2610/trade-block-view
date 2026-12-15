@@ -50,11 +50,15 @@ function findChrome(env = process.env, exists = fs.existsSync, readdir = d => fs
     throw new Error(`CHROME_PATH not found: ${env.CHROME_PATH}`);
   }
   const home = env.HOME || os.homedir();
-  const pwRoots = [path.join(home, 'Library/Caches/ms-playwright'), path.join(home, '.cache/ms-playwright')];
+  const join = home.startsWith('/') ? path.posix.join : path.join;
+  const pwRoots = [join(home, 'Library/Caches/ms-playwright'), join(home, '.cache/ms-playwright')];
+  if (env.LOCALAPPDATA) pwRoots.push(join(env.LOCALAPPDATA, 'ms-playwright'));
   const pwBins = [
     'chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing',
     'chrome-mac/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing',
     'chrome-mac/Chromium.app/Contents/MacOS/Chromium',
+    'chrome-win64/chrome.exe',
+    'chrome-win/chrome.exe',
     'chrome-linux/chrome',
     'chrome-linux64/chrome',
   ];
@@ -63,9 +67,11 @@ function findChrome(env = process.env, exists = fs.existsSync, readdir = d => fs
     const dirs = readdir(root)
       .filter(d => /^chromium-\d+$/.test(d))
       .sort((a, b) => Number(b.split('-')[1]) - Number(a.split('-')[1]));
-    for (const d of dirs) for (const b of pwBins) if (exists(path.join(root, d, b))) return path.join(root, d, b);
+    for (const d of dirs) for (const b of pwBins) if (exists(join(root, d, b))) return join(root, d, b);
   }
   const installed = [
+    ...[env.ProgramFiles, env['ProgramFiles(x86)'], env.LOCALAPPDATA].filter(Boolean)
+      .map(root => path.join(root, 'Google/Chrome/Application/chrome.exe')),
     '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
     '/Applications/Chromium.app/Contents/MacOS/Chromium',
     '/usr/bin/google-chrome',

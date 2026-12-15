@@ -74,12 +74,14 @@ function getOrderBlockJsBundle() {
   if (!cachedJsBundle || mtime !== cachedJsMtime) {
     const [s1, s2, s3] = getOrderBlockTestScripts();
     cachedJsBundle = `/* === theme-canvas.js === */\n${s1}\n/* === live-feed.js === */\n${s2}\n/* === OrderBlock Stage Engine === */\n${s3}`;
-    // Next already ships this parser. Keep a source fallback for minimal deployments.
+    // Use the platform binary shipped with Next when available. Standalone
+    // installs without a matching native compiler can still serve the source.
     try {
-      cachedJsBundle = require('next/dist/compiled/terser').minify_sync(cachedJsBundle, {
-        compress: false, mangle: true, format: { comments: false },
-      }).code;
-    } catch {}
+      const suffix = process.platform === 'win32' ? '-msvc' : process.platform === 'linux' ? '-gnu' : '';
+      const compiler = require('@next/swc-' + process.platform + '-' + process.arch + suffix);
+      const options = Buffer.from(JSON.stringify({ compress: false, mangle: true }));
+      cachedJsBundle = compiler.minifySync(Buffer.from(cachedJsBundle), options).code;
+    } catch { /* optional build acceleration */ }
     cachedJsMtime = mtime;
   }
   return cachedJsBundle;
