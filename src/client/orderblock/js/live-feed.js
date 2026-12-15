@@ -12,6 +12,14 @@
     dataAt: Date.now(),
     filter: { sector: "ALL", side: "ALL", sort: "MAX_GAINS" }
   };
+  feed.filters = {};
+  feed.mode = 'balanced';
+  try {
+    const saved = JSON.parse(localStorage.getItem('ob_scanner_v1') || '{}');
+    feed.filters = saved.filters || {};
+    feed.preferences = saved.preferences || {};
+    feed.mode = localStorage.getItem('ob_perf') || 'balanced';
+  } catch {}
   var LG = window.OBF_LOGOS = { v: "", m: {} };
   var PEEK = window.OB_PEEK = /[?&]peek=1(?:&|$)/.test(location.search);
   window.OB_LOCKED = 0;
@@ -49,7 +57,18 @@
     }
   }
 
-  var busy = false;
+  var busy = false, revision = 0, queued = false;
+  var nextRender = 0;
+  function schedule() {
+    if (nextRender) return;
+    const delay = feed.mode === 'eco' ? 5000 : feed.mode === 'high' ? 1000 : 2500;
+    nextRender = setTimeout(function () {
+      nextRender = 0;
+      if (document.hidden) staleWhileHidden = true;
+      else if (busy) queued = true;
+      else load();
+    }, Math.max(0, delay - (Date.now() - lastReloadAt)));
+  }
   function load(opts) {
     if (opts) {
       if (opts.sector !== undefined) feed.filter.sector = opts.sector;
@@ -57,16 +76,22 @@
       if (opts.sort !== undefined) feed.filter.sort = opts.sort;
     }
     if (busy && !opts) return Promise.resolve();
+    if (nextRender) { clearTimeout(nextRender); nextRender = 0; }
+    const current = ++revision;
     busy = true;
+    queued = false;
+    lastReloadAt = Date.now();
     var qs = "?sector=" + encodeURIComponent(feed.filter.sector) +
              "&side=" + encodeURIComponent(feed.filter.side) +
-             "&sort=" + encodeURIComponent(feed.filter.sort);
+             "&sort=" + encodeURIComponent(feed.filter.sort) +
+             (Object.keys(feed.filters).length ? '&filters=' + encodeURIComponent(JSON.stringify(feed.filters)) : '');
     return fetch("/api/ob/live/snapshot" + qs, { credentials: "same-origin" })
       .then(function (res) {
         if (!res.ok) throw new Error("Upstox snapshot failed (HTTP " + res.status + ")");
         return res.json();
       })
       .then(function (d) {
+        if (revision !== current) return;
         if (!d || !Array.isArray(d.stocks) || !d.stocks.length) {
           var errMsg = (d && d.meta && d.meta.error) || "No live stocks returned by Upstox.";
           deliver(d && d.meta ? d : makeEmptySnapshot(errMsg));
@@ -75,10 +100,15 @@
         deliver(d);
       })
       .catch(function (err) {
+        if (revision !== current) return;
         console.warn("OBF_FEED load error:", err);
         deliver(makeEmptySnapshot((err && err.message) || "Failed to reach local Upstox server."));
       })
-      .then(function () { busy = false; });
+      .finally(function () {
+        if (revision !== current) return;
+        busy = false;
+        if (queued) schedule();
+      });
   }
 
   feed.load = load;
@@ -90,7 +120,7 @@
       var es = new EventSource("/api/events");
       var lastPoll = 0;
       var lastTickAt = 0;
-      var lastReloadAt = 0;
+      var lastReloadAt;
       var staleWhileHidden = false;
       es.addEventListener("state", function (ev) {
         try {
@@ -118,12 +148,11 @@
           }
           if (st && st.lastPollAt && st.lastPollAt !== lastPoll) {
             var now = Date.now();
-            if (lastPoll !== 0 && now - lastReloadAt >= 2500) {
+            if (lastPoll !== 0) {
               if (typeof document !== "undefined" && document.hidden) {
                 staleWhileHidden = true;
               } else {
-                lastReloadAt = now;
-                load();
+                schedule();
               }
             }
             lastPoll = st.lastPollAt;
@@ -154,8 +183,16 @@
       });
     } catch (e) {}
   }
-  if (!PEEK) setInterval(function () {
+  if (!PEEK && typeof window.addEventListener === 'function') {
+    window.addEventListener('pagehide', function (e) {
+      if (!e.persisted) { es?.close(); clearInterval(poll); clearTimeout(nextRender); }
+    });
+  }
+  var poll;
+  if (!PEEK) poll = setInterval(function () {
     if (typeof document !== "undefined" && document.hidden) return;
-    load();
+    const closed = feed.data?.meta?.sessionLive === false && window.NSEMarketHours &&
+      !window.NSEMarketHours.getMarketStatus(new Date()).open;
+    if (Date.now() - lastReloadAt >= (closed ? 300000 : 30000)) load();
   }, 60000);
 })();

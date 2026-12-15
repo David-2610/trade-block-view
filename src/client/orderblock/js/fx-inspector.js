@@ -88,7 +88,7 @@ function buildFx() {
   const w = (G && G.W) || 1920, h = G.Hd;
   const cv = el('canvas', 'cv', wrap);
   css(cv, { left: 0, top: 0, width: w, height: h });
-  const k = Math.min(1.25, S.k || 1);
+  const k = Math.min(S.mode === "eco" ? .75 : 1.25, S.k || 1);
   cv.width = Math.max(1, Math.round(w * k)); cv.height = Math.max(1, Math.round(h * k));
   const ctx = cv.getContext('2d'); ctx.setTransform(k, 0, 0, k, 0, 0);
   cv._x = 0; cv._y = 0; cv._w = w; cv._h = h; cv.id = 'cvFx';
@@ -184,10 +184,10 @@ function fxLoop(now) {
     return;
   }
   const h = FX.pinned || FX.hover;
-  const ambientOn = FX.ambient && !S.reduced && !FX.userPaused && !FX.winBlurred && !FX.idleSleeping;
+  const ambientOn = !S.quiet && FX.ambient && !S.reduced && !FX.userPaused && !FX.winBlurred && !FX.idleSleeping;
   const revActive = Boolean(h && h.rev && now - h.rev < 500);
   const fastBusy = FX.show || revActive;
-  const ambientBusy = !FX.userPaused && !FX.winBlurred && !FX.idleSleeping && (FX.flashes.length > 0 || FX.packets.length > 0);
+  const ambientBusy = !S.quiet && !FX.userPaused && !FX.winBlurred && !FX.idleSleeping && (FX.flashes.length > 0 || FX.packets.length > 0);
   const hoverAnimating = Boolean(h && ambientOn);
   const keepLoop = fastBusy || ambientBusy || hoverAnimating || ambientOn;
   if (!keepLoop) {
@@ -195,7 +195,7 @@ function fxLoop(now) {
   } else {
     requestAnimationFrame(fxLoop);
   }
-  const minInterval = (fastBusy || FX.dirty) ? 16 : h ? 33 : 50;
+  const minInterval = fastBusy || FX.dirty ? 16 : S.mode === "high" ? 25 : h ? 40 : 80;
   if (!fastBusy && !FX.dirty && FX.lastDraw && now - FX.lastDraw < minInterval) return;
   const dt = Math.min(64, now - (FX.last || now)); FX.last = now; FX.lastDraw = now;
   FX.frameAvg = FX.frameAvg * 0.95 + dt * 0.05;
@@ -641,6 +641,12 @@ function inspectorHTML(s) {
   if (L) rows += `<div class="row"><span class="k">conv</span><span>${s.conv} <span class="pp">${s.pips.map(x => x ? '●' : '○').join('')}</span></span></div>`;
   // rupee flow and the flow signals come from the Tredye feed: when that feed is not from today they
   // are shown greyed with its date, never as if live. A modelled value is never a number.
+  const sortKey = obMeta().filter?.sort;
+  if (s.metric != null && ['RVOL','VOLUME_DESC','VOLUME_ASC','VALUE'].includes(sortKey)) {
+    const label = sortKey === 'VALUE' ? (s.estimated ? 'Value (est.)' : 'Value') : sortKey === 'RVOL' ? 'RVOL' : 'Volume';
+    const reading = sortKey === 'RVOL' ? s.metric.toFixed(2) + '×' : (sortKey === 'VALUE' ? '₹' : '') + s.metric.toLocaleString('en-IN');
+    rows += '<div class="row"><span class="k">' + label + '</span><span>' + reading + '</span></div>';
+  }
   const stale = obFlowStaleDay();
   // when the server rebuilt POC / CVD / buy % from today's Upstox tape, the flow and the signals are live
   const flowLive = obMeta().flowSource === 'UPSTOX_TAPE';

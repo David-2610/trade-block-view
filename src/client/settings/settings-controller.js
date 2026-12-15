@@ -329,6 +329,11 @@
   initMarketStatus();
 
   const initFxControls = () => {
+    const mode = document.getElementById('obPerformance');
+    if (mode) {
+      try { mode.value = localStorage.getItem('ob_perf') || 'balanced'; } catch {}
+      mode.onchange = () => { try { localStorage.setItem('ob_perf', mode.value); } catch {} };
+    }
     const toggleBtn = document.getElementById('fxToggleBtn');
     const toggleLabel = document.getElementById('fxToggleLabel');
     const badge = document.getElementById('fxStatusBadge');

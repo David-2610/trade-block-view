@@ -10,6 +10,7 @@ const { UpstoxClient, normalizeBearerToken, decodeJwtClaims, isCashEquityInstrum
 const { getStockSector } = require('../upstox/sectors');
 const { scoreAndRankUniverse, trailingRangePct } = require('../engine/flow');
 const { locateActionableOB } = require('../engine/orderblocks');
+const { scan, VolumeHistory } = require('../engine/scanner');
 const { rankMovers, circuitSide } = require('../engine/movers');
 const { compactIntradayPath } = require('../engine/intraday-path');
 const { LivePathTracker, sessionDay, sessionLive, sessionCloseMs } = require('../engine/live-path');
@@ -44,6 +45,7 @@ class TredyeFlowService {
     this.now = typeof options.now === 'function' ? options.now : () => Date.now();
 
     this.store = new FlowStore(options.dbPath);
+    this.volumeHistory = new VolumeHistory(this.store.db);
     const baseCfg = loadDefaultConfig();
     const savedCfg = this.store.getSavedSettings();
     this.config = { ...baseCfg, ...(savedCfg || {}) };
@@ -355,6 +357,13 @@ class TredyeFlowService {
       upperLimit: stock.upperLimit,
       lowerLimit: stock.lowerLimit,
       turnover: stock.tv,
+      volume: stock.sessionVolume,
+      quoteVwap: stock.quoteVwap,
+      tradedValue: stock.tradedValue,
+      quoteDate: stock.quoteDate,
+      quoteAt: stock.quoteAt,
+      bookAt: stock.bookAt,
+      book: stock.depth,
       sh: stock.sh,
       ltp: stock.ltp,
       prev: stock.prev,
@@ -428,7 +437,7 @@ class TredyeFlowService {
     };
   }
 
-  async getOrderBlockFunnelSnapshot({ sector = 'ALL', side = 'ALL', sort = 'MAX_GAINS' } = {}) {
+  async getOrderBlockFunnelSnapshot({ sector = 'ALL', side = 'ALL', sort = 'MAX_GAINS', filters = {} } = {}) {
     const all = this.state.allRanked || [];
     const nowMs = Date.now();
     const nowIst = new Date(nowMs + 5.5 * 3600 * 1000);
@@ -510,10 +519,13 @@ class TredyeFlowService {
         ? all.filter(c => String(c.sector || 'OTHER').toUpperCase() === normSector)
         : all;
 
+    const day = sessionDay(nowMs);
+    const baseline = sort === 'RVOL' ? this.volumeHistory.averages(day, nowMs, sessionOpen) : null;
+    const scanned = scan(sectorFiltered, filters, sort, day, nowMs, sessionOpen, baseline);
     const rawBulls = [], cappedBulls = [];
     const rawBears = [], cappedBears = [];
     const limits = [];
-    for (const c of sectorFiltered) {
+    for (const c of scanned.rows) {
       const chg = Number(c.chgPct || 0);
       const isBull = chg > 0 || (chg === 0 && c.side !== 'BEAR');
       const band = circuitSide(c);
@@ -524,7 +536,7 @@ class TredyeFlowService {
     }
 
     const counts = {
-      all: sectorFiltered.length,
+      all: scanned.rows.length,
       bull: rawBulls.length + cappedBulls.length,
       bear: rawBears.length + cappedBears.length,
       universeTotal: all.length,
@@ -534,7 +546,7 @@ class TredyeFlowService {
       const bull = active === rawBulls;
       const compare = (a, b) => compareOrderBlockCandidates(a, b, bull, sort);
       if (sort === 'MAX_GAINS') rankMovers(active, bull, compare);
-      else active.sort(compare);
+      else active.sort(scanned.compare || compare);
     }
     limits.sort((a, b) => Math.abs(b.change) - Math.abs(a.change));
 
@@ -544,8 +556,8 @@ class TredyeFlowService {
     rawBulls.push(...cappedBulls);
     rawBears.push(...cappedBears);
 
-    const topBullSyms = rawBulls.slice(0, maxContendersPerSide).map(c => c.symbol);
-    const topBearSyms = rawBears.slice(0, maxBearContenders).map(c => c.symbol);
+    const topBullSyms = normSide === "BEAR" ? [] : rawBulls.slice(0, maxContendersPerSide).map(c => c.symbol);
+    const topBearSyms = normSide === "BULL" ? [] : rawBears.slice(0, maxBearContenders).map(c => c.symbol);
     const chartSymbols = [];
     const maxLen = Math.max(topBullSyms.length, topBearSyms.length);
     for (let i = 0; i < maxLen; i++) {
@@ -599,6 +611,8 @@ class TredyeFlowService {
         o: Number(prev.toFixed(2)),
         l: Number(ltp.toFixed(2)),
         top: isTop,
+        ...(c.sortValue != null ? { metric: c.sortValue } : {}),
+        ...(c.liquidity.estimated && (sort === 'VALUE' || filters.value) ? { estimated: true } : {}),
         fo: true,
         w,
         bu: c.buildup || (isBull ? 'LONG BUILD-UP' : 'SHORT BUILD-UP'),
@@ -650,8 +664,8 @@ class TredyeFlowService {
       return item;
     };
 
-    const bullItems = rawBulls.map((c, i) => formatStock(c, i, rawBulls.length, true));
-    const bearItems = rawBears.map((c, i) => formatStock(c, i, rawBears.length, false));
+    const bullItems = normSide === "BEAR" ? [] : rawBulls.map((c, i) => formatStock(c, i, rawBulls.length, true));
+    const bearItems = normSide === "BULL" ? [] : rawBears.map((c, i) => formatStock(c, i, rawBears.length, false));
     const stocksOut = [...bullItems, ...bearItems];
 
     const activeSecNames = new Set(stocksOut.map(s => s.sec));
@@ -669,8 +683,13 @@ class TredyeFlowService {
           mosaic_cells: stocksOut.filter(s => s.top).length,
           real_charts: candleMap.size,
         },
-        status: 'live',
-        error: null,
+        status: stocksOut.length ? 'live' : 'no_matches',
+        error: stocksOut.length ? null : sort === 'RVOL'
+          ? 'No matching RVOL history. At least three prior sessions at this time are needed.'
+          : 'No stocks match this sector, side and scanner. Adjust the ranges or reset filters.',
+        scanner: { matches: stocksOut.length, missing: scanned.missing, stale: scanned.stale,
+          advances: allSectors.reduce((sum, sector) => sum + sector.adv, 0),
+          estimated: scanned.rows.filter(r => r.liquidity.estimated).length },
         sourceMode: this.state.sourceMode,
         authStatus: this.state.authStatus,
         clock: `${hh}:${mm}:${ss}`,
@@ -688,7 +707,7 @@ class TredyeFlowService {
         sessionLive: sessionLive(nowMs),
       },
       sectors: activeSectors.length ? activeSectors : allSectors,
-      limits,
+      limits: limits.filter(r => normSide === "ALL" || (r.band === "upper" ? "BULL" : "BEAR") === normSide),
       stocks: stocksOut,
     };
   }
@@ -829,6 +848,10 @@ class TredyeFlowService {
       }
 
       this.mergeUpstoxTicks(quotes);
+      const sampleAt = Date.now();
+      try {
+        this.volumeHistory.record(stocks, sessionDay(sampleAt), sampleAt, sessionLive(sampleAt));
+      } catch (error) { console.warn('Volume sample unavailable', error.message); }
 
       if (!this.dryRun && !this.upstox.wsConnected) {
         // Subscribe top 2,000 most active cash stocks by rupee turnover (Upstox full-mode WS cap)
@@ -1042,6 +1065,13 @@ class TredyeFlowService {
     for (const [sym, q] of Object.entries(ticks)) {
       const s = this.state.stocksBySymbol.get(sym);
       if (!s || !q || !q.ltp) continue;
+      s.quoteAt = Date.now();
+      if (q.depth) s.bookAt = s.quoteAt;
+      if (q.volume != null && Number.isFinite(+q.volume)) {
+        s.sessionVolume = +q.volume;
+        s.quoteVwap = q.vwap > 0 ? +q.vwap : null;
+        s.tradedValue = q.tradedValue ?? null;
+      }
       if (q.ltp > 0) s.ltp = q.ltp;
       if (q.prev > 0) s.prev = q.prev;
       if (q.chg_pct !== undefined) s.chg_pct = q.chg_pct;
@@ -1075,6 +1105,7 @@ class TredyeFlowService {
       }
       if (q.ltt > 0) s.ltt = Math.max(Number(s.ltt) || 0, q.ltt);
       if (q.lastTradeDate) s.quoteDate = q.lastTradeDate;
+      else if (q.ltt > 0) s.quoteDate = new Date(+q.ltt + 19800000).toISOString().slice(0, 10);
       updated++;
     }
     return updated;

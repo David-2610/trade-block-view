@@ -33,6 +33,11 @@ function obFindMount() {
     else if (k === 'Tab') obFindClose();
   });
   // the list: the mouse chooses (and lights) a row, a click or tap opens it; pressing a row keeps the keyboard in the field
+  box.addEventListener('scroll', () => {
+    if (!FIND.open || FIND.items.length <= 50) return;
+    const start = Math.max(0, Math.floor(box.scrollTop / 34) - 10);
+    if (Math.abs(start - FIND.start) >= 6) box.innerHTML = obFindRows(box.scrollTop);
+  }, { passive: true });
   box.addEventListener('pointerdown', e => { if (e.target.closest('.obf-r')) e.preventDefault(); });
   box.addEventListener('pointermove', e => { const row = e.pointerType === 'mouse' && e.target.closest('.obf-r'); if (row && +row.dataset.i !== FIND.at) obFindMove(+row.dataset.i, false); });
   box.addEventListener('click', e => { const row = e.target.closest('.obf-r'); if (row) obFindPick(+row.dataset.i, e); });
@@ -73,16 +78,21 @@ function obFindItems(q) {
   out.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
   return out.map(o => o[2]);
 }
-function obFindRows() {
+function obFindRows(top = 0) {
+  const length = FIND.items.length;
+  const start = FIND.start = length <= 50 ? 0 : Math.max(0, Math.floor(top / 34) - 10);
+  const end = Math.min(length, start + 50);
   if (!FIND.items.length) return '<div class="obf-none">No stocks match</div>';
-  let h = '';
-  FIND.items.forEach((s, i) => {
+  let h = start ? '<div style="height:' + start * 34 + 'px"></div>' : '';
+  for (let i = start; i < end; i++) {
+    const s = FIND.items[i];
     const st = phStatus(s), nm = phNameOnly(s), on = i === FIND.at;
     h += `<div class="obf-r ${s.event ? 'ev' : s.side > 0 ? 'up' : 'dn'}${on ? ' on' : ''}" id="obf${i}" role="option" aria-selected="${on}" data-i="${i}">` +
       `<span class="tk">${phEsc(s.s)}</span><span class="nm">${nm ? phEsc(nm) + ' · ' : ''}<em>${phEsc(s.sec || '')}</em></span>` +
       `<span class="pc ${s.event ? 'ev' : s.c > 0 ? 'up' : s.c < 0 ? 'dn' : ''}">${pctStr(s.c)}</span>` +
       `<span class="st ${st.c}">${st.pk ? PH_TRI[s.side] : ''}${st.t}</span></div>`;
-  });
+  }
+  if (end < length) h += '<div style="height:' + (length - end) * 34 + 'px"></div>';
   return h;
 }
 // the rows for the field's text: typing marks the best match (Enter opens it) and lights it once typing pauses; an
@@ -95,12 +105,16 @@ function obFindRender() {
   clearTimeout(FIND.pt);
   if (FIND.at < 0) obFindUnpreview(); else FIND.pt = setTimeout(() => obFindPreview(FIND.at), 260);
 }
-function obFindAria() { const r = FIND.at >= 0 && FIND.box.children[FIND.at]; if (r) FIND.inp.setAttribute('aria-activedescendant', r.id); else FIND.inp.removeAttribute('aria-activedescendant'); }
+function obFindAria() { const r = FIND.at >= 0 && FIND.box.querySelector('#obf' + FIND.at); if (r) FIND.inp.setAttribute('aria-activedescendant', r.id); else FIND.inp.removeAttribute('aria-activedescendant'); }
 function obFindMove(i, scroll) {
-  const rows = FIND.box.children, was = FIND.at >= 0 && rows[FIND.at];
+  const was = FIND.at >= 0 && FIND.box.querySelector('#obf' + FIND.at);
   if (was) { was.classList.remove('on'); was.setAttribute('aria-selected', 'false'); }
   FIND.at = i;
-  const r = rows[i]; if (!r || !r.classList.contains('obf-r')) return;
+  if (scroll && !FIND.box.querySelector('#obf' + i)) {
+    FIND.box.innerHTML = obFindRows(i * 34);
+    FIND.box.scrollTop = i * 34;
+  }
+  const r = FIND.box.querySelector('#obf' + i); if (!r || !r.classList.contains('obf-r')) return;
   r.classList.add('on'); r.setAttribute('aria-selected', 'true'); obFindAria();
   if (scroll) r.scrollIntoView({ block: 'nearest' });
   obFindPreview(i);
@@ -209,7 +223,7 @@ function obFindRestore(k) {
   if (FIND.open) {
     const sym = FIND.items[FIND.at] ? FIND.items[FIND.at].s : '', top = FIND.box.scrollTop;
     FIND.items = obFindItems(FIND.q); FIND.at = sym ? FIND.items.findIndex(s => s.s === sym) : -1;
-    FIND.box.innerHTML = obFindRows(); FIND.box.scrollTop = top; obFindAria();
+    FIND.box.innerHTML = obFindRows(top); FIND.box.scrollTop = top; obFindAria();
   }
   const keepOpts = { preserveInspector: true, keepBrushClass: true };
   if (k.pv && FIND.open && FIND.at >= 0) { FX.pinned = k.prev; obFindPreview(FIND.at); }
@@ -293,6 +307,25 @@ function obControlsMount() {
 
   const secSel = bar.querySelector("#obSecSel");
   const sortSel = bar.querySelector("#obSortSel");
+  if (sortSel && sortSel.parentElement && typeof Option !== 'undefined') {
+    for (const [value, label] of Object.entries({
+      GAINERS: 'Top Gainers', LOSERS: 'Top Losers', MOVERS: 'Top Movers · Absolute %',
+      VOLUME_DESC: 'Highest Volume', VOLUME_ASC: 'Lowest Volume', VALUE: 'Highest Traded Value',
+      RVOL: 'Relative Volume (RVOL)', POINTS: 'Absolute Price Change',
+      PRICE_ASC: 'Price · Low to High', PRICE_DESC: 'Price · High to Low'
+    })) sortSel.add(new Option(label, value));
+    const open = async () => {
+      try {
+        if (!window.openScanner) await import('/static/ob/scanner.js');
+        window.openScanner(OBF_FEED);
+      } catch (err) { console.warn('Scanner unavailable', err); }
+    };
+    const trigger = document.createElement('button');
+    trigger.type = 'button'; trigger.id = 'obFilters'; trigger.onclick = open;
+    sortSel.parentElement.after(trigger);
+    const mobile = trigger.cloneNode(false);
+    mobile.id = 'obMobileFilters'; mobile.onclick = open; document.body.appendChild(mobile);
+  }
   const pills = [...bar.querySelectorAll(".obc-pill")];
   const syncBtn = bar.querySelector("#obSyncBtn");
 
@@ -482,12 +515,27 @@ function obQuietSweep() {
   document.querySelectorAll(".ticket[data-k]").forEach(d => obQuietBadge(d, M.bySym[d.dataset.k]));
 }
 // one timer for the page (desktop and phone; obControlsMount runs on every render)
-setInterval(() => { if (!document.hidden) obQuietSweep(); }, 1000);
+setInterval(() => { if (!document.hidden && !S.quiet) obQuietSweep(); }, 1000);
 
 function obControlsPlace(metaOverride) {
   obControlsMount();
   const meta = metaOverride || (M && M.D && M.D.meta) || {};
   const counts = meta.counts || { all: M ? M.lanes.length : 0, bull: M ? M.nBullAll : 0, bear: M ? M.nBearAll : 0 };
+  const info = meta.scanner || {};
+  const active = Object.keys(OBF_FEED.filters || {}).length;
+  const total = counts.universeTotal || 0;
+  OBF_FEED.summary = (info.matches ?? counts.all) + ' matching · Market ' + total +
+    (info.advances == null ? '' : ' (' + info.advances + ' up, ' + (total - info.advances) + ' down/flat)') +
+    (info.stale ? ' · ' + info.stale + ' stale' : '') + (info.missing ? ' · ' + info.missing + ' missing' : '') +
+    (info.estimated ? ' · VWAP estimates in use' : '');
+  for (const id of ['obFilters', 'obMobileFilters']) {
+    const btn = document.getElementById(id);
+    if (!btn) continue;
+    btn.textContent = 'Filters' + (active ? ' (' + active + ')' : '');
+    btn.title = OBF_FEED.summary;
+    btn.classList?.toggle('active', !!active);
+  }
+  document.getElementById('obRanges')?.update?.();
   const cAll = document.getElementById("obCntAll"), cBull = document.getElementById("obCntBull"), cBear = document.getElementById("obCntBear");
   if (cAll) cAll.textContent = String(counts.all);
   if (cBull) cBull.textContent = String(counts.bull);
@@ -554,7 +602,10 @@ function computeScale() {
   const W = window.innerWidth, H = window.innerHeight;
   S.stacked = W < 800 || W / H < 1.05;
   S.crest2 = false;
-  S.dpr = Math.min(2, window.devicePixelRatio || 1);
+  S.mode = OBF_FEED.mode || 'balanced';
+  S.dpr = Math.min(S.mode === 'eco' ? 1 : S.mode === 'high' ? 2 : 1.25, window.devicePixelRatio || 1);
+  S.quiet = S.mode === 'eco' || M?.D.meta?.sessionLive === false;
+  document.body.classList.toggle('ob-economy', S.quiet);
   S.reduced = Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   if (!S.stacked) {
     const railEl = document.getElementById('obSideRail');
@@ -579,6 +630,11 @@ function computeScale() {
     S.top = TOP_BAR_H;
   }
 }
+window.addEventListener('storage', e => {
+  if (e.key !== 'ob_perf') return;
+  OBF_FEED.mode = e.newValue || 'balanced';
+  if (M && !document.hidden) rerender();
+});
 function renderStage() {
   const st = $('#stage'), obKeep = obFindKeep();
   const prevHover = typeof FX !== 'undefined' && !FX.pinned && FX.hover ? obFindCopy(FX.hover) : null;
@@ -611,7 +667,7 @@ function obSnapDigest(d) {
   if (!d || !Array.isArray(d.stocks)) return '';
   const m = d.meta || {}, f = m.filter || {}, ct = m.counts || {};
   const parts = [
-    m.status || '', f.sector || 'ALL', f.side || 'ALL', f.sort || 'MAX_GAINS',
+    m.sessionLive, m.session, m.el, JSON.stringify(OBF_FEED.filters), m.status || '', f.sector || 'ALL', f.side || 'ALL', f.sort || 'MAX_GAINS',
     ct.all || 0, ct.bull || 0, ct.bear || 0, JSON.stringify(d.limits || []),
     (d.sectors || []).map(x => `${x.sec}:${x.chg}:${x.n}`).join(','),
   ];
@@ -637,10 +693,10 @@ function clearEmptyState() {
 function renderEmptyState(d) {
   document.getElementById('obTrade')?.remove();
   document.getElementById('obLimits')?.remove();
-  M = null; G = null;
+  M = null; G = null; STAGE_STARTED = false; PH.gen++;
   if (typeof hideInspector === 'function') hideInspector();
   if (typeof FX !== 'undefined') { FX.hover = null; FX.pinned = null; FX.running = false; FX.show = false; }
-  ['crest', 'plumeWrap', 'chips', 'idxTags', 'ladderWrap', 'nodes', 'tiles', 'bridges', 'tickets', 'fxWrap', 'stack'].forEach(id => {
+  ['crest', 'plumeWrap', 'chips', 'idxTags', 'ladderWrap', 'nodes', 'tiles', 'bridges', 'tickets', 'fxWrap'].forEach(id => {
     const n = document.getElementById(id);
     if (n) n.innerHTML = '';
   });
@@ -669,6 +725,14 @@ function renderEmptyState(d) {
       });
     }
   }
+  const empty = d?.meta?.status === 'no_matches';
+  const heading = box.querySelector('h2'), badge = box.querySelector('.ob-empty-badge');
+  if (heading) heading.textContent = empty ? 'No matching stocks' : 'No Market Data';
+  if (badge) badge.textContent = empty ? 'SCANNER' : 'NO DATA';
+  const retry = document.getElementById('obEmptyRetryBtn');
+  if (retry) retry.hidden = empty;
+  const settings = box.querySelector('a');
+  if (settings) settings.hidden = empty;
   const msgEl = box.querySelector('.ob-empty-msg');
   if (msgEl) {
     const errText = (d && d.meta && d.meta.error) || 'Upstox API failed or returned no live quotes.';
@@ -710,7 +774,7 @@ function boot() {
     }
   };
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { if (!STAGE_STARTED) go(); else lateFonts(); });
-  setTimeout(go, 20);
+  setTimeout(go, 180);
   if (!boot._boundResize) {
     boot._boundResize = true;
     let to = null; window.addEventListener('resize', () => { clearTimeout(to); to = setTimeout(() => { if (STAGE_STARTED) rerender(true); else if (M) go(); }, 75); });
@@ -755,7 +819,7 @@ OBF_FEED.onUpdate = function (d) { if (OB_SWAP_HOLD) { OB_SWAP_HOLD.d = d; retur
   clearEmptyState();
   const sig = obSnapDigest(d);
   if (M && !OB_PEEK && sig && M._sig === sig) {
-    M.D = d;
+    M.D = d; obControlsPlace(d.meta);
     const ck = $('#clockT'); if (ck) ck.textContent = obClock();
     return;
   }

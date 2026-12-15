@@ -130,7 +130,13 @@ function createDashboardServer(appController) {
       const sector = String(req.query.sector || 'ALL');
       const side = String(req.query.side || 'ALL');
       const sort = String(req.query.sort || 'MAX_GAINS');
-      const snap = await appController.getOrderBlockFunnelSnapshot({ sector, side, sort });
+      let filters;
+      try {
+        filters = require('../engine/scanner').bounds(JSON.parse(req.query.filters || '{}'));
+      } catch {
+        return res.status(400).json({ error: 'Invalid scanner ranges' });
+      }
+      const snap = await appController.getOrderBlockFunnelSnapshot({ sector, side, sort, filters });
       res.set('Cache-Control', 'private, no-cache');
       res.json(snap);
     })
@@ -259,6 +265,9 @@ function createDashboardServer(appController) {
     res.set('Content-Type', 'text/css; charset=utf-8');
     res.set('Cache-Control', 'public, max-age=0, must-revalidate');
     res.send(getOrderBlockLightCss());
+  });
+  app.get('/static/ob/scanner.js', (_req, res) => {
+    res.sendFile(path.resolve(__dirname, '../client/orderblock/js/scanner-panel.js'));
   });
   app.get('/static/ob/orderblock.js', (_req, res) => {
     res.set('Content-Type', 'application/javascript; charset=utf-8');

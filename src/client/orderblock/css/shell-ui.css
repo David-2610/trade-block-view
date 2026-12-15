@@ -1235,3 +1235,32 @@ body.stacked .ob-empty-state { top: 0; left: 0; }
 .ob-trade button { color: inherit; cursor: pointer; background: transparent; border: none; font-size: 19px; }
 .tile.c5 { border-radius: 4px; }
 .tile.c5 .rk { padding: 1px 3px; }
+
+#obFilters, #obRanges input, #obRanges select, #obRanges button, #obMobileFilters {
+  color: var(--ink); background: var(--raised); border: 1px solid var(--hair);
+  font: 600 12px var(--f-ui); border-radius: 5px; padding: 5px 7px;
+}
+#obFilters, #obMobileFilters, #obRanges button { cursor: pointer; }
+#obFilters.active, #obMobileFilters.active { color: var(--bull); }
+#obMobileFilters { display:none; }
+body.stacked #obMobileFilters, body.ob-no-data.stacked #obMobileFilters {
+  display:block; position:fixed; bottom:12px; right:12px; z-index:105;
+}
+#obRanges { position: fixed; top: 40px; right: 12px; margin: 0 0 0 auto; width:min(390px,94vw);
+  max-height:calc(100dvh - 48px); box-sizing:border-box; overflow:auto; border-radius:9px;
+  padding:16px; background:var(--panel); color:var(--ink); border:1px solid var(--hair);
+  font: 600 14px var(--f-ui); }
+#obRanges::backdrop { background:rgba(0,0,0,.18); }
+#obRanges output, #obRanges small {display:block; margin:8px 0; font:500 12px/1.45 var(--f-ui); color:var(--ink-2);}
+#obRanges .ob-range {padding:10px 0; border-top:1px solid var(--hair);}
+#obRanges .ob-range > div:not([hidden]), #obRanges footer {display:flex; gap:8px; margin-top:10px;}
+#obRanges .ob-range > div label {min-width:0; flex:1; color:var(--ink-2); font-size:12px;}
+#obRanges input[type=number], #obRanges select { display:block; width:100%; box-sizing:border-box; margin-top:4px;}
+#obRanges input[type=checkbox] {accent-color:var(--bull);}
+#obRanges footer {justify-content:space-between;}
+#obRanges button[type=submit] {background:var(--bull);color:var(--bull-dark);}
+#obSortSel {max-width:155px;}
+@media(max-width:1350px){#obSortSel,#obSecSel{max-width:105px}.ob-bar-right .obc-lbl{display:none}}
+@media(max-width:1100px){.ob-top-bar{overflow-x:auto;scrollbar-width:thin}.ob-bar-left{flex-shrink:0}}
+body.ob-no-data .ob-top-bar {z-index:120;}
+body.ob-economy #stage *, body.ob-economy #stack .obpulse {animation-play-state:paused!important;}

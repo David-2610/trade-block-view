@@ -362,7 +362,7 @@ function obPulseRenderFrame(Z, now) {
 }
 function obPulseFrame(Z, now) {
   if (PULSE !== Z || !Z.cv.isConnected) return;
-  const paused = Z.off || document.hidden || (FX && (FX.userPaused || FX.winBlurred || FX.idleSleeping)) || S.reduced;
+  const paused = S.quiet || Z.off || document.hidden || (FX && (FX.userPaused || FX.winBlurred || FX.idleSleeping)) || S.reduced;
   if (paused) {
     if (Z.dirty) obPulseRenderFrame(Z, now);
     Z.halt = true;
@@ -383,7 +383,7 @@ function obPulseFrame(Z, now) {
 }
 function obPulseWake(Z) {
   if (!Z || Z.off || PULSE !== Z) return;
-  const paused = document.hidden || (FX && (FX.userPaused || FX.winBlurred || FX.idleSleeping)) || S.reduced;
+  const paused = S.quiet || document.hidden || (FX && (FX.userPaused || FX.winBlurred || FX.idleSleeping)) || S.reduced;
   if (!paused && !Z.stacked && typeof FX !== 'undefined' && FX.running && FX.ambient) {
     if (Z.dirty) obPulseRenderFrame(Z, performance.now());
     return;
@@ -501,9 +501,10 @@ function drawPlume(M, G, wrap) {
   const h = heat.getContext('2d'); h.setTransform(S.k, 0, 0, S.k, -X0 * S.k, -Y0 * S.k);
   // horn envelope (volumetric under-glow): per-column 6th/94th percentile of Q(pct), smoothed.
   {
-    const up = [], dn = [];
+    const up = [], dn = [], ys = new Float64Array(NR);
     for (let c = 0; c < NC; c++) {
-      const ys = M.lanes.map(s => G.Q(s.pctPlume[3 * c + 3])).sort((a, b) => a - b);
+      for (let i = 0; i < NR; i++) ys[i] = G.Q(M.lanes[i].pctPlume[3 * c + 3]);
+      ys.sort();
       up.push(Math.min(yT - 1, ys[Math.floor(ys.length * 0.08)])); dn.push(Math.max(yT + 1, ys[Math.floor(ys.length * 0.90)]));
     }
     const sm = a => a.map((v, i) => { let t = 0, n = 0; for (let j = -4; j <= 4; j++) { const k = i + j; if (k >= 0 && k < a.length) { t += a[k]; n++; } } return t / n; });
@@ -547,6 +548,7 @@ function drawPlume(M, G, wrap) {
   }
   ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.drawImage(heat, 0, 0);
+  if (S.mode !== "eco") {
   const glow = blurCopy(heat, 6 * S.k);
   ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.35; ctx.drawImage(glow, 0, 0);
   ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
@@ -556,6 +558,7 @@ function drawPlume(M, G, wrap) {
   const gx0 = (66 - X0) * S.k, gx1 = (260 - X0) * S.k; const gr = rc.createLinearGradient(gx0, 0, gx1, 0); gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
   rc.fillStyle = gr; rc.fillRect(0, 0, rf.width, rf.height);
   ctx.globalAlpha = 0.9; ctx.drawImage(rf, 0, 0); ctx.globalAlpha = 1;
+  }
   ctx.restore();
 
   // SMC origin boxes (+ extension bands to NOW)
@@ -844,6 +847,7 @@ function obSortMetric(s) {
 }
 function ladderLen(M, s) {
   if (s.sel) return 98;
+  if (s.metric != null) return 97 * Math.max(.02, 1 - s.rank / Math.max(1, s.side > 0 ? M.nBullAll : M.nBearAll));
   const L20 = s.side > 0 ? M.bulls : M.bears, m20 = obSortMetric(L20[Math.min(19, L20.length - 1)] || {}) || 1;
   return Math.min(97.3, 98 * Math.min(1, Math.pow(obSortMetric(s) / m20, 0.9)));
 }
@@ -928,7 +932,19 @@ function fibrePath(G, s) {
 function drawLens(M, G, wrap, hi) {
   const X0 = 686, Y0 = 0, W = 690, H = G.Hd;
   let o = wrap._lens; if (!o) { o = stageCanvas(wrap, X0, Y0, W, H, 'dimmable clip'); o.cv.id = 'cvLens'; wrap._lens = o; }
-  const { ctx } = o; ctx.clearRect(X0, Y0, W, H);
+  const { ctx } = o;
+  if (o.base) {
+    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, o.cv.width, o.cv.height); ctx.drawImage(o.base, 0, 0); ctx.restore();
+    const tile = hi && G.tileBy[hi];
+    if (tile) {
+      const p = fibrePath(G, tile.s);
+      ctx.save(); ctx.strokeStyle = 'rgba(255,255,255,.95)'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(...p[0]); ctx.bezierCurveTo(...p[1], ...p[2], ...p[3]); ctx.stroke(); ctx.restore();
+    }
+    return;
+  }
+  ctx.clearRect(X0, Y0, W, H);
   const P = G.P;
   const bullTop = coneEdge(690, G.T0, 810, G.bandTop), bullBot = coneEdge(690, G.T0 + obWinN(1) * P, 810, G.bandTop + G.bullH);
   const bearTop = coneEdge(690, G.T1 - obWinN(-1) * P, 810, G.bearTop), bearBot = coneEdge(690, G.T1, 810, G.bandBot);

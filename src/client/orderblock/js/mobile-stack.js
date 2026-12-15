@@ -100,12 +100,13 @@ function phInit() {
 /* ---------------- entry point: build (hidden, chunked, generation-guarded) then swap ---------------- */
 function renderStack() {
   phInit();
+  obControlsPlace();
   renderLimits();
   // a desktop build show cut short by a stage → phone switch is settled, or FX.show would hold every minute update
   if (FX.show) { try { if (typeof settleShow === 'function') settleShow(); } catch (e) { } FX.show = false; }
   FX.ptr = null;
   FX.running = false;                                   // the desktop FX loop never runs under the phone
-  S.s = 1; S.dpr = Math.min(2, window.devicePixelRatio || 1); S.k = S.dpr; S.tx = 1; S.tier3 = true;
+  S.s = 1; S.k = S.dpr; S.tx = 1; S.tier3 = true;
   document.documentElement.style.setProperty('--tx', 1);
   PH.risen = S.risen || (S.risen = new Set());
   phSideMode();
@@ -698,11 +699,11 @@ function phObserve() {
 /* ---------------- one phone rAF loop (the motion layer adds frames with phFrame) ---------------- */
 function phFrame(fn) { PH.frames.add(fn); phLoopKick(); return fn; }
 function phLoopKick() {
-  if (PH.looping || !PH.frames.size || document.hidden || (typeof FX !== 'undefined' && (FX.winBlurred || FX.idleSleeping || FX.userPaused))) return;
+  if (PH.looping || S.quiet || !PH.frames.size || document.hidden || (typeof FX !== 'undefined' && (FX.winBlurred || FX.idleSleeping || FX.userPaused))) return;
   PH.looping = true; requestAnimationFrame(phLoop);
 }
 function phLoop(now) {
-  if (!S.stacked || document.hidden || !PH.frames.size || (typeof FX !== 'undefined' && (FX.winBlurred || FX.idleSleeping || FX.userPaused))) { PH.looping = false; return; }
+  if (!S.stacked || document.hidden || S.quiet || !PH.frames.size || (typeof FX !== 'undefined' && (FX.winBlurred || FX.idleSleeping || FX.userPaused))) { PH.looping = false; return; }
   PH.frames.forEach(fn => { let keep = true; try { keep = fn(now) !== false; } catch (e) { console.warn(e); keep = false; } if (!keep) PH.frames.delete(fn); });
   requestAnimationFrame(phLoop);
 }
@@ -1178,12 +1179,24 @@ function phSheetSector(hd, bd) {
 }
 const phNameOnly = s => s.n.replace(/[^a-z0-9]/gi, '').toUpperCase() === s.s.replace(/[^A-Z0-9]/g, '') ? '' : s.n;   // a name that only repeats the ticker is left out
 function phRows(box, list) {
-  let html = '';
-  list.forEach(s => {
+  const body = box.closest('.sbody');
+  let last = -1;
+  function paint() {
+    const start = list.length > 60 ? Math.max(0, Math.floor(body.scrollTop / 46) - 12) : 0;
+    if (last >= 0 && Math.abs(start - last) < 6) return;
+    last = start;
+    const end = Math.min(list.length, start + 60);
+    box.style.paddingTop = start * 46 + 'px';
+    box.style.paddingBottom = (list.length - end) * 46 + 'px';
+    let html = '';
+    list.slice(start, end).forEach(s => {
     const stt = phStatus(s), cls = s.c > 0 ? 'up' : s.c < 0 ? 'dn' : '';
     html += `<button class="phli" data-act="open" data-k="${phEsc(s.s)}"><span class="tk">${s.s}</span><span class="nm">${phEsc(phNameOnly(s))}</span><span class="pc ${s.event ? 'ev' : cls}">${pctStr(s.c)}</span><span class="st ${stt.c}">${stt.pk ? PH_TRI[s.side] : ''}${stt.t}</span></button>`;
   });
-  box.innerHTML = html || '<div class="phnone">No stocks match</div>';
+    box.innerHTML = html || '<div class="phnone">No stocks match</div>';
+  }
+  if (body) body.onscroll = list.length > 60 ? paint : null;
+  paint();
 }
 function phListItems() {
   const f = PH.sh.filter, sd = PH.sh.fside, q = PH.sh.q.trim().toUpperCase();

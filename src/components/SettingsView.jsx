@@ -199,6 +199,13 @@ export default function SettingsView() {
             <span id="fxStatusBadge" className="status-pill ok">FX Playing</span>
           </div>
 
+          <label>Performance mode
+            <select id="obPerformance" className="btn-ui">
+              <option value="eco">Eco</option>
+              <option value="balanced">Balanced</option>
+              <option value="high">High Performance</option>
+            </select>
+          </label>
           <p id="fxHelpText" className="help-text">
             Control continuous background particles, spine comet, sweep light, tile shimmer, and glow pulses on the Order Block terminal. Live quotes and the hover inspector always stay active.
           </p>

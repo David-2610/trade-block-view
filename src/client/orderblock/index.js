@@ -74,6 +74,12 @@ function getOrderBlockJsBundle() {
   if (!cachedJsBundle || mtime !== cachedJsMtime) {
     const [s1, s2, s3] = getOrderBlockTestScripts();
     cachedJsBundle = `/* === theme-canvas.js === */\n${s1}\n/* === live-feed.js === */\n${s2}\n/* === OrderBlock Stage Engine === */\n${s3}`;
+    // Next already ships this parser. Keep a source fallback for minimal deployments.
+    try {
+      cachedJsBundle = require('next/dist/compiled/terser').minify_sync(cachedJsBundle, {
+        compress: false, mangle: true, format: { comments: false },
+      }).code;
+    } catch {}
     cachedJsMtime = mtime;
   }
   return cachedJsBundle;
