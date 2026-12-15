@@ -1,0 +1,345 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <script>(function(){try{var m=/(?:^|;\s*)ob_theme=(light|dark)(?:;|$)/.exec(document.cookie);var ov=m?m[1]:null;var mqL=window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)');var mqD=window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)');var sys=(mqL&&mqL.matches)?'light':(mqD&&mqD.matches)?'dark':'dark';var t=ov||sys;var r=document.documentElement;r.setAttribute('data-theme',t);r.style.colorScheme=t;var mc=document.querySelector('meta[name="color-scheme"]');if(mc)mc.content=ov||'light dark';}catch(e){}})();</script>
+  <title>Edge Report · Alert Outcomes</title>
+  <link rel="stylesheet" href="/vendor/fonts.css">
+  <link rel="stylesheet" href="/theme-ob.css">
+  <link rel="stylesheet" href="/static/settings/settings.css">
+  <script defer src="/nav-rail.js"></script>
+  <style>
+    .edge-controls { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .edge-controls select, .edge-controls label { font: inherit; color: var(--s-ink); }
+    .edge-controls select { background: var(--s-raised); border: 1px solid var(--s-border); border-radius: 6px; padding: 4px 8px; }
+    .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; }
+    .kpi { background: var(--s-raised); border: 1px solid var(--s-border); border-radius: 8px; padding: 10px 12px; }
+    .kpi .k { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--s-muted); }
+    .kpi .v { font-family: var(--f-num, monospace); font-size: 20px; margin-top: 4px; color: var(--s-ink); }
+    .edge-table-wrap { overflow-x: auto; }
+    table.edge { width: 100%; border-collapse: collapse; font-size: 13px; }
+    table.edge th, table.edge td { padding: 6px 8px; border-bottom: 1px solid var(--s-border); text-align: right; white-space: nowrap; }
+    table.edge th:first-child, table.edge td:first-child { text-align: left; }
+    table.edge th { font-weight: 600; color: var(--s-muted); font-size: 11px; text-transform: uppercase; letter-spacing: .05em; }
+    table.edge td { font-family: var(--f-num, monospace); color: var(--s-ink); }
+    table.edge tr.thin td { opacity: .5; }
+    .pos { color: var(--s-accent) !important; }
+    .neg { color: var(--s-err) !important; }
+    body.edge-page .settings-main { max-width: 1240px; width: 100%; }
+    .grid2 { display: grid; grid-template-columns: 1fr; gap: 16px; }
+    .muted { color: var(--s-muted); }
+
+    /* ---- order-block rules over time (small multiples) ---- */
+    #obRules { --met: #257de0; --broken: #f47230; --band: rgba(100, 116, 139, .10); }
+    :root[data-theme=dark] #obRules { --met: #338ced; --broken: #e76624; --band: rgba(154, 168, 189, .08); }
+    .obr-legend { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; font-size: 12px; color: var(--s-muted); margin: 4px 0 12px; }
+    .obr-legend .key { display: inline-flex; align-items: center; gap: 6px; color: var(--s-ink); }
+    .obr-legend svg { display: block; }
+    .obr-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 12px; }
+    .obr-card { background: var(--s-raised); border: 1px solid var(--s-border); border-radius: 8px; padding: 10px 12px 6px; min-width: 0; }
+    .obr-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+    .obr-head h3 { margin: 0; font-size: 13px; font-weight: 600; color: var(--s-ink); }
+    .obr-sub { font-family: var(--f-num, monospace); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--s-muted); margin: 3px 0 2px; }
+    .obr-chip { flex: none; font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; padding: 2px 7px; border-radius: 4px; border: 1px solid currentColor; white-space: nowrap; }
+    .obr-chip.holding { color: var(--s-accent); }
+    .obr-chip.fading, .obr-chip.weakening { color: var(--s-warn); }
+    .obr-chip.weakening { border-style: dashed; }
+    .obr-chip.no-edge { color: var(--s-err); }
+    .obr-chip.unclear, .obr-chip.thin { color: var(--s-muted); }
+    .obr-card svg.plot { display: block; width: 100%; height: auto; overflow: visible; outline: none; }
+    .obr-card svg.plot:focus-visible { box-shadow: 0 0 0 2px var(--s-accent); border-radius: 4px; }
+    .obr-card .ax { font: 10px var(--f-num, monospace); fill: var(--s-muted); }
+    .obr-card .lab { font: 600 10.5px var(--f-num, monospace); fill: var(--s-ink); }
+    .obr-card .grid { stroke: var(--s-border); stroke-width: 1; shape-rendering: crispEdges; }
+    .obr-card .band { fill: var(--band); }
+    .obr-card .xh { stroke: var(--s-muted); stroke-width: 1; opacity: .7; }
+    .obr-tip { position: fixed; z-index: 50; pointer-events: none; background: var(--s-raised); border: 1px solid var(--s-border); border-radius: 6px; padding: 7px 9px; font-size: 12px; color: var(--s-ink); box-shadow: 0 6px 20px rgba(0,0,0,.25); min-width: 210px; }
+    .obr-tip .t { color: var(--s-muted); font-size: 11px; margin-bottom: 4px; }
+    .obr-tip .r { display: flex; align-items: center; gap: 7px; margin-top: 3px; white-space: nowrap; }
+    .obr-tip .r strong { font-family: var(--f-num, monospace); }
+    .obr-tip .r span { color: var(--s-muted); font-family: var(--f-num, monospace); }
+    #obRules details { margin-top: 12px; }
+    #obRules summary { cursor: pointer; color: var(--s-muted); font-size: 12px; }
+  </style>
+</head>
+<body class="has-ob-rail settings-page edge-page">
+  <main class="settings-main">
+    <header class="settings-header">
+      <div class="settings-title-wrap">
+        <h1>Edge Report</h1>
+        <span id="edgeStatus" class="status-pill">Loading…</span>
+      </div>
+      <div class="edge-controls">
+        <label for="edgeDays" class="muted">Window</label>
+        <select id="edgeDays">
+          <option value="7">7 days</option>
+          <option value="30" selected>30 days</option>
+          <option value="90">90 days</option>
+          <option value="365">1 year</option>
+        </select>
+        <a href="/app/orderblock" class="btn-ui">← Order Block</a>
+      </div>
+    </header>
+
+    <section class="card-section" id="obRules">
+      <div class="card-head"><h2>Order-block rules over time</h2><span id="obrMeta" class="muted"></span></div>
+      <p class="help-text">
+        Each chart is one rule the live order-block ranking applies, tested week by week on the 3-minute backtest
+        of the F&amp;O universe. Trades are the live setup: limit at the zone edge, stop 0.5 × ATR beyond it,
+        first retest, target 1.5R. <strong>Win %</strong> = target reached before the stop. Trades that
+        <strong>met</strong> the rule are compared with trades that <strong>broke</strong> it; a rule earns its
+        place while "met" keeps beating "broken". The verdict compares the two in net R (after a 0.05% round-trip
+        cost) over the last 4 weeks, against the noise for that many trades ("clearly" = 2 standard errors):
+        <strong>holding</strong> = met clearly ahead; <strong>fading</strong> = it was ahead over the window and
+        broken is now clearly ahead (the rule has stopped working); <strong>weakening</strong> = it was ahead and now
+        trails, but not clearly yet; <strong>no edge</strong> = broken clearly ahead, now and over the window;
+        <strong>unclear</strong> = within noise. Weeks with few "broken" trades swing a lot: read the hollow points
+        with care.
+        Refreshed after each session closes. Research only; not trading advice.
+      </p>
+      <div class="obr-legend" id="obrLegend"></div>
+      <div class="obr-grid" id="obrGrid"><p class="muted">Loading…</p></div>
+      <details><summary>Table view</summary><div class="edge-table-wrap"><table class="edge" id="obrTable"></table></div></details>
+    </section>
+    <div class="obr-tip" id="obrTip" hidden></div>
+
+    <section class="card-section">
+      <p class="help-text">
+        What price did <strong>after</strong> each live alert. Returns are <strong>directional</strong>
+        (positive = moved the way the alert pointed). MFE/MAE = best/worst excursion before the close.
+        "T1 first" vs "Stop first" counts only alerts with valid reference levels; if both traded in the same
+        candle the stop is counted first. Win % = closes above entry out of closes that moved; a close exactly
+        at entry is <strong>flat</strong> and counts as neither. Only alerts raised while the market was open are
+        scored — pre-open, after-close, weekend and holiday alerts have no tradable entry and are left out
+        (<span id="excluded">0</span> here). Rows with fewer than <span id="minSample">20</span> alerts are faded —
+        too few to trust. Research only; not trading advice.
+      </p>
+      <div class="kpis" id="kpis"></div>
+    </section>
+
+    <div class="grid2" id="groups"></div>
+
+    <section class="card-section">
+      <div class="card-head"><h2>Recent alerts</h2></div>
+      <div class="edge-table-wrap"><table class="edge" id="recent"></table></div>
+    </section>
+  </main>
+
+  <script>
+  (function () {
+    const $ = id => document.getElementById(id);
+    const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const fmt = (v, d = 2, suffix = '%') => (v === null || v === undefined || Number.isNaN(Number(v)) ? '—' : `${Number(v) > 0 ? '+' : ''}${Number(v).toFixed(d)}${suffix}`);
+    const plain = (v, suffix = '%') => (v === null || v === undefined ? '—' : `${Number(v).toFixed(1)}${suffix}`);
+    const cls = v => (v === null || v === undefined ? '' : Number(v) > 0 ? 'pos' : Number(v) < 0 ? 'neg' : '');
+    const istTime = ms => new Date(ms + 5.5 * 3600e3).toISOString().replace('T', ' ').slice(5, 16);
+
+    const GROUPS = [
+      ['byAgree', 'By confluence (agree / checks)'],
+      ['byObStatus', 'By order-block status'],
+      ['byStrength', 'By strength score'],
+      ['byTimeOfDay', 'By time of day (IST)'],
+      ['byType', 'By alert type'],
+      ['bySide', 'By side'],
+      ['bySector', 'By sector'],
+    ];
+
+    function groupTable(rows, minSample) {
+      const head = '<tr><th>Group</th><th>n</th><th>Win %</th><th>Flat</th><th>Avg close</th><th>Median</th><th>Avg 15m</th><th>Avg 60m</th><th>MFE</th><th>MAE</th><th>T1 first</th><th>Stop first</th></tr>';
+      const body = rows.map(r => `<tr class="${r.n < minSample ? 'thin' : ''}">
+        <td>${esc(r.key)}</td><td>${r.n}</td><td>${plain(r.winRatePct)}</td><td>${r.nFlat ?? '—'}</td>
+        <td class="${cls(r.avgRetClose)}">${fmt(r.avgRetClose)}</td>
+        <td class="${cls(r.medianRetClose)}">${fmt(r.medianRetClose)}</td>
+        <td class="${cls(r.avgRet15)}">${fmt(r.avgRet15)}</td>
+        <td class="${cls(r.avgRet60)}">${fmt(r.avgRet60)}</td>
+        <td>${fmt(r.avgMfe)}</td><td>${r.avgMae === null ? '—' : '−' + Number(r.avgMae).toFixed(2) + '%'}</td>
+        <td>${plain(r.t1FirstPct)}</td><td>${plain(r.stopFirstPct)}</td></tr>`).join('');
+      return `<table class="edge">${head}${body || '<tr><td colspan="12" class="muted">No data yet</td></tr>'}</table>`;
+    }
+
+    function render(rep) {
+      const o = rep.overall;
+      $('minSample').textContent = rep.minSample;
+      $('excluded').textContent = rep.excludedOutOfSession ?? 0;
+      $('edgeStatus').textContent = `${rep.counts.done} done · ${rep.counts.tracking} tracking · ${rep.counts.incomplete} incomplete` +
+        (rep.excludedOutOfSession ? ` · ${rep.excludedOutOfSession} out-of-hours left out` : '');
+      const kpi = (k, v, c = '') => `<div class="kpi"><div class="k">${k}</div><div class="v ${c}">${v}</div></div>`;
+      $('kpis').innerHTML = [
+        kpi('Alerts', o.n),
+        kpi('Win rate (close)', plain(o.winRatePct)),
+        kpi('Flat at close', o.nFlat ?? '—'),
+        kpi('Avg ret → close', fmt(o.avgRetClose), cls(o.avgRetClose)),
+        kpi('Avg ret 15m', fmt(o.avgRet15), cls(o.avgRet15)),
+        kpi('Avg MFE', fmt(o.avgMfe)),
+        kpi('Avg MAE', o.avgMae === null ? '—' : '−' + Number(o.avgMae).toFixed(2) + '%'),
+        kpi('T1 before stop', plain(o.t1FirstPct)),
+        kpi('Stop before T1', plain(o.stopFirstPct)),
+      ].join('');
+
+      $('groups').innerHTML = GROUPS.map(([key, title]) => `
+        <section class="card-section"><div class="card-head"><h2>${title}</h2></div>
+        <div class="edge-table-wrap">${groupTable(rep[key] || [], rep.minSample)}</div></section>`).join('');
+
+      const head = '<tr><th>Time (IST)</th><th>Symbol</th><th>Type</th><th>Side</th><th>Agree</th><th>OB</th><th>Entry</th><th>15m</th><th>60m</th><th>Close</th><th>MFE</th><th>MAE</th><th>First hit</th><th>Status</th></tr>';
+      const body = (rep.recent || []).map(r => `<tr>
+        <td>${istTime(r.created_at)}</td><td>${esc(r.symbol)}</td><td>${esc(r.type)}</td><td>${esc(r.side)}</td>
+        <td>${r.agree ?? '—'}/${r.total_checks ?? '—'}</td><td>${esc(r.ob_status || '—')}</td>
+        <td>${Number(r.entry_price).toFixed(2)}</td>
+        <td class="${cls(r.ret_15m)}">${fmt(r.ret_15m)}</td><td class="${cls(r.ret_60m)}">${fmt(r.ret_60m)}</td>
+        <td class="${cls(r.ret_close)}">${fmt(r.ret_close)}</td>
+        <td>${fmt(r.mfe_pct)}</td><td>${r.mae_pct === null ? '—' : '−' + Number(r.mae_pct).toFixed(2) + '%'}</td>
+        <td>${esc(r.first_hit || '—')}</td><td>${esc(r.status)}</td></tr>`).join('');
+      $('recent').innerHTML = head + (body || '<tr><td colspan="14" class="muted">No live alerts tracked yet. Outcomes are recorded for alerts fired while live data (Tredye / Upstox) is connected.</td></tr>');
+    }
+
+    /* ---------------- order-block rules over time ---------------- */
+    const SVGNS = 'http://www.w3.org/2000/svg';
+    const sv = (tag, attrs, parent) => { const e = document.createElementNS(SVGNS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; };
+    const hel = (tag, cls, parent, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; if (parent) parent.appendChild(e); return e; };
+    const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const dayLabel = d => `${+d.slice(8, 10)} ${MON[+d.slice(5, 7) - 1]}`;
+    const rFmt = v => (v === null || v === undefined ? '—' : `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(2)}R`);
+    const VERDICT = { holding: '✓ holding', weakening: '↘ weakening', fading: '↓ fading', 'no-edge': '✕ no edge', unclear: '~ unclear', thin: '… too few trades' };
+    const SERIES = [
+      { key: 'met', name: 'rule met', color: 'var(--met)', dash: '' },
+      { key: 'broken', name: 'rule broken', color: 'var(--broken)', dash: '5 3' },
+    ];
+    const lineKey = (s, w = 22) => { const k = sv('svg', { width: w, height: 8, 'aria-hidden': 'true' }); sv('line', { x1: 1, x2: w - 1, y1: 4, y2: 4, stroke: s.color, 'stroke-width': 2, 'stroke-dasharray': s.dash, 'stroke-linecap': 'round' }, k); return k; };
+
+    function ruleChart(card, rule, T, yDom) {
+      const W = 360, H = 150, ml = 34, mr = 82, mt = 12, mb = 20, pw = W - ml - mr, ph = H - mt - mb;
+      const n = T.weeks.length, x = i => ml + (n > 1 ? (i / (n - 1)) * pw : pw / 2), y = v => mt + ph - ((v - yDom[0]) / (yDom[1] - yDom[0])) * ph;
+      const svg = sv('svg', { class: 'plot', viewBox: `0 0 ${W} ${H}`, role: 'img', tabindex: '0' }, card);
+      svg.setAttribute('aria-label', `${rule.label}: weekly win rate, rule met vs rule broken. Use arrow keys for each week.`);
+      // last-4-weeks band
+      const r0 = Math.max(0, n - T.recentWeeks), step = n > 1 ? pw / (n - 1) : pw;
+      sv('rect', { class: 'band', x: x(r0) - step / 2, y: mt, width: W - mr - (x(r0) - step / 2) + 4, height: ph }, svg);
+      sv('text', { class: 'ax', x: x(r0) - step / 2 + 3, y: mt - 3 }, svg).textContent = `last ${T.recentWeeks}w`;
+      // y grid + labels
+      for (const v of [yDom[0], (yDom[0] + yDom[1]) / 2, yDom[1]]) {
+        sv('line', { class: 'grid', x1: ml, x2: W - mr + 4, y1: y(v), y2: y(v) }, svg);
+        sv('text', { class: 'ax', x: ml - 5, y: y(v) + 3, 'text-anchor': 'end' }, svg).textContent = `${Math.round(v)}%`;
+      }
+      // x labels: first and last week
+      sv('text', { class: 'ax', x: x(0), y: H - 5, 'text-anchor': 'start' }, svg).textContent = dayLabel(T.weeks[0]);
+      sv('text', { class: 'ax', x: x(n - 1), y: H - 5, 'text-anchor': 'end' }, svg).textContent = dayLabel(T.weeks[n - 1]);
+      // lines + points
+      const ends = [];
+      for (const s of SERIES) {
+        let d = '', pen = false;
+        rule.weekly.forEach((w, i) => { const p = w[s.key]; if (p.winPct === null) { pen = false; return; } d += `${pen ? 'L' : 'M'}${x(i).toFixed(1)},${y(p.winPct).toFixed(1)}`; pen = true; });
+        sv('path', { d, fill: 'none', stroke: s.color, 'stroke-width': 2, 'stroke-dasharray': s.dash, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }, svg);
+        rule.weekly.forEach((w, i) => {
+          const p = w[s.key]; if (p.winPct === null) return;
+          const thin = p.n < T.minN;
+          sv('circle', { cx: x(i), cy: y(p.winPct), r: 4, fill: thin ? 'var(--s-raised)' : s.color, stroke: thin ? s.color : 'var(--s-raised)', 'stroke-width': 2 }, svg);
+        });
+        const last = [...rule.weekly].reverse().find(w => w[s.key].winPct !== null);
+        if (last) ends.push({ s, v: last[s.key].winPct });
+      }
+      // direct end labels, nudged apart when they would touch (text in text ink; the mark carries identity)
+      ends.sort((a, b) => b.v - a.v);
+      const ly = ends.map(e => y(e.v) + 3.5);
+      if (ly.length === 2 && ly[1] - ly[0] < 14) { const mid = (ly[0] + ly[1]) / 2; ly[0] = mid - 7; ly[1] = mid + 7; }
+      ends.forEach((e, i) => { sv('text', { class: 'lab', x: W - mr + 8, y: ly[i] }, svg).textContent = `${e.s.key} ${e.v.toFixed(0)}%`; });
+      // crosshair + tooltip (pointer and keyboard)
+      const xh = sv('line', { class: 'xh', y1: mt, y2: mt + ph, visibility: 'hidden' }, svg);
+      const hit = sv('rect', { x: ml - step / 2, y: 0, width: pw + step, height: H, fill: 'transparent' }, svg);
+      let cur = -1;
+      const show = (i, cx, cy) => {
+        cur = Math.max(0, Math.min(n - 1, i));
+        xh.setAttribute('x1', x(cur)); xh.setAttribute('x2', x(cur)); xh.setAttribute('visibility', 'visible');
+        const tip = $('obrTip'); tip.replaceChildren();
+        hel('div', 't', tip, `${rule.label} · week of ${dayLabel(T.weeks[cur])}`);
+        for (const s of SERIES) {
+          const p = rule.weekly[cur][s.key], r = hel('div', 'r', tip);
+          r.appendChild(lineKey(s, 16));
+          hel('strong', '', r, p.winPct === null ? '—' : `${p.winPct.toFixed(1)}%`);
+          hel('span', '', r, `${rFmt(p.netR)} · n ${p.n}${p.n && p.n < T.minN ? ' (thin)' : ''} · ${s.name}`);
+        }
+        tip.hidden = false;
+        const tw = tip.offsetWidth, th = tip.offsetHeight;
+        tip.style.left = `${Math.min(window.innerWidth - tw - 8, cx + 14)}px`;
+        tip.style.top = `${Math.max(8, Math.min(window.innerHeight - th - 8, cy - th - 10))}px`;
+      };
+      const hide = () => { xh.setAttribute('visibility', 'hidden'); $('obrTip').hidden = true; cur = -1; };
+      const idxAt = ev => { const b = svg.getBoundingClientRect(); const vx = ((ev.clientX - b.left) / b.width) * W; return Math.round(((vx - ml) / (pw || 1)) * (n - 1)); };
+      hit.addEventListener('pointermove', ev => show(idxAt(ev), ev.clientX, ev.clientY));
+      hit.addEventListener('pointerleave', hide);
+      svg.addEventListener('blur', hide);
+      const kbd = i => { const b = svg.getBoundingClientRect(); show(i, b.left + (x(Math.max(0, Math.min(n - 1, i))) / W) * b.width, b.top + mt); };
+      svg.addEventListener('focus', () => kbd(n - 1));
+      svg.addEventListener('keydown', ev => {
+        if (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight') { ev.preventDefault(); kbd((cur < 0 ? n - 1 : cur) + (ev.key === 'ArrowLeft' ? -1 : 1)); }
+        else if (ev.key === 'Escape') hide();
+      });
+    }
+
+    function renderRules(T) {
+      const grid = $('obrGrid'), legend = $('obrLegend'), table = $('obrTable');
+      grid.replaceChildren(); legend.replaceChildren(); table.replaceChildren();
+      if (!T || !T.ok || !T.weeks || !T.weeks.length) {
+        hel('p', 'muted', grid, 'No rule trend yet. It is built after the next session closes, or run: npm run backtest:trend');
+        $('obrMeta').textContent = '';
+        return;
+      }
+      $('obrMeta').textContent = `${dayLabel(T.from)} – ${dayLabel(T.to)} · ${T.sessions.toLocaleString('en-IN')} stock-sessions · ${T.trades.toLocaleString('en-IN')} trades`;
+      for (const s of SERIES) { const k = hel('span', 'key', legend); k.appendChild(lineKey(s)); k.appendChild(document.createTextNode(s.name)); }
+      hel('span', '', legend, `hollow point = under ${T.minN} trades that week · shaded = last ${T.recentWeeks} weeks`);
+      // one shared y-scale so the charts compare at a glance
+      const vals = T.rules.flatMap(r => r.weekly.flatMap(w => [w.met.winPct, w.broken.winPct])).filter(v => v !== null);
+      const yDom = [Math.floor(Math.min(...vals) / 5) * 5, Math.ceil(Math.max(...vals) / 5) * 5];
+      if (yDom[1] - yDom[0] < 10) yDom[1] = yDom[0] + 10;
+      for (const r of T.rules) {
+        const card = hel('div', 'obr-card', grid);
+        const head = hel('div', 'obr-head', card);
+        hel('h3', '', head, r.label);
+        hel('span', `obr-chip ${r.verdict}`, head, VERDICT[r.verdict] || r.verdict);
+        const g = r.recent;
+        hel('div', 'obr-sub', card, `${T.recentWeeks}w net: met ${rFmt(g.met.netR)} · broken ${rFmt(g.broken.netR)} · gap ${rFmt(g.gap)} ±${g.se === null ? '—' : g.se.toFixed(2)}`);
+        ruleChart(card, r, T, yDom);
+      }
+      // table view: every number the charts and tooltips show, without hovering
+      const tr = (cells, th) => { const row = hel('tr', '', table); cells.forEach(c => hel(th ? 'th' : 'td', '', row, c)); };
+      tr(['Rule', 'Verdict', `Met · last ${T.recentWeeks}w`, `Broken · last ${T.recentWeeks}w`, 'Gap · recent', 'Met · window', 'Broken · window', 'Gap · window'], true);
+      const side = s => `${s.winPct === null ? '—' : s.winPct.toFixed(1) + '%'} · ${rFmt(s.netR)} · n ${s.n}`;
+      const gap = s => (s.gap === null ? '—' : `${rFmt(s.gap)} ±${s.se.toFixed(2)}`);
+      for (const r of T.rules) tr([r.label, VERDICT[r.verdict] || r.verdict, side(r.recent.met), side(r.recent.broken), gap(r.recent), side(r.all.met), side(r.all.broken), gap(r.all)]);
+    }
+
+    async function loadRules() {
+      try {
+        renderRules(await (await fetch('/api/edge/ob-rules', { cache: 'no-store' })).json());
+      } catch (e) {
+        renderRules(null);
+      }
+    }
+
+    async function load() {
+      const days = $('edgeDays').value;
+      try {
+        const res = await fetch(`/api/edge-report?days=${days}`, { cache: 'no-store' });
+        render(await res.json());
+      } catch (e) {
+        $('edgeStatus').textContent = 'Failed to load';
+      }
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      $('edgeDays').addEventListener('change', load);
+      load();
+      loadRules();
+      // Auto-refresh only during NSE hours (Mon–Fri 09:15–15:35 IST); off-hours data doesn't change
+      const marketOpen = () => {
+        const d = new Date(Date.now() + 5.5 * 3600e3);
+        const day = d.getUTCDay(), m = d.getUTCHours() * 60 + d.getUTCMinutes();
+        return day >= 1 && day <= 5 && m >= 555 && m <= 935;
+      };
+      setInterval(() => { if (marketOpen() && !document.hidden) load(); }, 60000);
+    });
+  })();
+  </script>
+</body>
+</html>

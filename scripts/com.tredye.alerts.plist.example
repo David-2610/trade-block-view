@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.tredye.alerts</string>
+
+  <!-- same command as `npm start`, without the npm wrapper (replace /path/to/tredye-noti; `command -v node` gives the node path) -->
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/local/bin/node</string>
+    <string>--env-file-if-exists=.env</string>
+    <string>/path/to/tredye-noti/src/index.js</string>
+  </array>
+
+  <key>WorkingDirectory</key>
+  <string>/path/to/tredye-noti</string>
+
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+  </dict>
+
+  <!-- start at login, and start again whenever the process exits or crashes -->
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <!-- wait at least 15 s between restarts, so a crash loop cannot spin -->
+  <key>ThrottleInterval</key>
+  <integer>15</integer>
+
+  <key>StandardOutPath</key>
+  <string>/path/to/tredye-noti/data/service.out.log</string>
+  <key>StandardErrorPath</key>
+  <string>/path/to/tredye-noti/data/service.err.log</string>
+</dict>
+</plist>

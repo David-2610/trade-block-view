@@ -1,0 +1,355 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <script>(function(){try{var m=/(?:^|;\s*)ob_theme=(light|dark)(?:;|$)/.exec(document.cookie);var ov=m?m[1]:null;var mqL=window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)');var mqD=window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)');var sys=(mqL&&mqL.matches)?'light':(mqD&&mqD.matches)?'dark':'dark';var t=ov||sys;var r=document.documentElement;r.setAttribute('data-theme',t);r.style.colorScheme=t;var mc=document.querySelector('meta[name="color-scheme"]');if(mc)mc.content=ov||'light dark';}catch(e){}})();</script>
+  <title>Settings · Upstox API &amp; Terminal</title>
+  <link rel="stylesheet" href="/vendor/fonts.css">
+  <link rel="stylesheet" href="/theme-ob.css">
+  <link rel="stylesheet" href="/static/settings/settings.css">
+  <script defer src="/market-hours.js"></script>
+  <script defer src="/nav-rail.js"></script>
+  <script defer src="/settings.js"></script>
+</head>
+<body class="has-ob-rail settings-page">
+  <main class="settings-main">
+    <header class="settings-header">
+      <div class="settings-title-wrap">
+        <h1>Settings</h1>
+        <span id="settingsMarketPill" class="market-status-pill" role="status" aria-live="off" title="NSE session status (IST)">NSE Closed · opens —</span>
+      </div>
+      <a href="/app/orderblock" class="btn-ui">← Back to Order Block</a>
+    </header>
+
+    <section class="card-section" id="upstoxSection" aria-labelledby="upstoxHeading">
+      <div class="card-head">
+        <h2 id="upstoxHeading">Upstox API</h2>
+        <span id="upstoxStatusBadge" class="status-pill">Checking…</span>
+      </div>
+
+      <p id="upstoxTokenMeta" class="help-text">
+        Use a <strong>1-Year Analytics Token</strong> below so you never have to log in or enter keys daily.
+      </p>
+
+      <form id="upstoxTokenForm" aria-labelledby="upstoxTokenHeading" method="POST" action="/api/upstox/token" novalidate>
+        <div class="field full" style="margin-bottom:10px;">
+          <h3 id="upstoxTokenHeading" class="subhead">One-Time Login (1-Year Analytics Token)</h3>
+          <p id="upstoxTokenHelp" class="help-text">
+            This dashboard only reads market quotes, historical candles &amp; WebSocket ticks (no order placement).
+            Generate an <strong>Analytics Token</strong> once a year in
+            <a href="https://account.upstox.com/developer/apps" target="_blank" rel="noopener">Upstox Developer Apps → Analytics</a>
+            and paste it below (no Static IP needed).
+          </p>
+        </div>
+
+        <fieldset class="rule-group">
+          <legend class="visually-hidden">Upstox 1-Year Analytics Token</legend>
+
+          <div class="field full">
+            <label for="upstoxAnalyticsToken">Analytics Access Token <span id="analyticsReqStar" aria-hidden="true">*</span></label>
+            <div class="input-wrap">
+              <input
+                type="password"
+                id="upstoxAnalyticsToken"
+                name="token"
+                class="control"
+                required
+                minlength="20"
+                placeholder="Paste 1-Year Analytics Token"
+                autocomplete="new-password"
+                autocorrect="off"
+                autocapitalize="none"
+                spellcheck="false"
+                enterkeyhint="done"
+                aria-describedby="upstoxTokenHelp"
+                data-error="upstoxTokenError"
+              >
+              <button
+                type="button"
+                id="toggleAnalyticsBtn"
+                class="btn-ui"
+                aria-pressed="false"
+                aria-label="Show Analytics Token"
+                aria-describedby="toggleAnalyticsWarn"
+              >Show</button>
+              <span id="toggleAnalyticsWarn" class="visually-hidden">Warning: this will display your Analytics Token on screen.</span>
+            </div>
+            <div id="upstoxTokenError" class="error-msg">
+              <span role="img" aria-label="Error">❌</span> Paste a valid Upstox Analytics Token (at least 20 characters).
+            </div>
+          </div>
+        </fieldset>
+
+        <div class="btn-row">
+          <button type="submit" id="upstoxSaveTokenBtn" class="btn-ui">Save 1-Year Token</button>
+          <button type="button" id="upstoxDisconnectBtn" class="btn-ui" hidden>Disconnect</button>
+        </div>
+        <div id="upstoxTokenStatusMsg" class="form-status" role="status" aria-live="polite"></div>
+      </form>
+
+      <details id="upstoxOAuthDetails" class="oauth-disclosure">
+        <summary>
+          Daily OAuth Login (API Key &amp; Secret · resets daily at 03:30 AM IST)
+          <span id="oauthKeysSummaryPill" class="summary-pill"></span>
+        </summary>
+        <div class="disclosure-body">
+          <p class="help-text">
+            Standard OAuth tokens expire every day at 03:30 AM IST per Upstox/SEBI rules. Your saved API Key &amp; Secret stay stored on this server — leave them blank to log in again with your saved keys, or paste new ones to update.
+          </p>
+
+          <div class="field">
+            <label for="upstoxRedirectCode">Redirect URL (<a href="https://account.upstox.com/developer/apps/createapp" target="_blank" rel="noopener" style="color:var(--s-accent);">Upstox App</a>)</label>
+            <div class="redirect-row">
+              <code id="upstoxRedirectCode">http://localhost:4600/api/upstox/callback</code>
+              <button type="button" id="copyRedirectBtn" class="btn-ui">Copy</button>
+            </div>
+          </div>
+
+          <form id="upstoxForm" aria-label="Upstox Daily OAuth Credentials" method="POST" action="/api/upstox/config" novalidate>
+            <fieldset class="rule-group">
+              <legend class="visually-hidden">Upstox OAuth Credentials</legend>
+
+              <div class="field full">
+                <label for="upstoxApiKey">API Key</label>
+                <input
+                  type="text"
+                  id="upstoxApiKey"
+                  name="apiKey"
+                  class="control"
+                  minlength="8"
+                  placeholder="Paste Upstox API Key"
+                  autocomplete="off"
+                  autocorrect="off"
+                  autocapitalize="none"
+                  spellcheck="false"
+                  enterkeyhint="next"
+                  data-error="upstoxKeyError"
+                >
+                <div id="upstoxKeyError" class="error-msg">
+                  <span role="img" aria-label="Error">❌</span> Enter a valid Upstox API Key (at least 8 characters).
+                </div>
+              </div>
+
+              <div class="field full">
+                <label for="upstoxApiSecret">API Secret</label>
+                <div class="input-wrap">
+                  <input
+                    type="password"
+                    id="upstoxApiSecret"
+                    name="apiSecret"
+                    class="control"
+                    minlength="6"
+                    placeholder="Paste Upstox API Secret"
+                    autocomplete="current-password"
+                    autocorrect="off"
+                    autocapitalize="none"
+                    spellcheck="false"
+                    enterkeyhint="done"
+                    data-error="upstoxSecretError"
+                  >
+                  <button
+                    type="button"
+                    id="toggleSecretBtn"
+                    class="btn-ui"
+                    aria-pressed="false"
+                    aria-label="Show API Secret"
+                    aria-describedby="toggleSecretWarn"
+                  >Show</button>
+                  <span id="toggleSecretWarn" class="visually-hidden">Warning: this will display your API Secret on screen.</span>
+                </div>
+                <div id="upstoxSecretError" class="error-msg">
+                  <span role="img" aria-label="Error">❌</span> Enter a valid Upstox API Secret (at least 6 characters).
+                </div>
+              </div>
+            </fieldset>
+
+            <div class="btn-row">
+              <button type="submit" id="upstoxConnectBtn" class="btn-ui">Save &amp; Login with Upstox</button>
+            </div>
+            <div id="upstoxStatusMsg" class="form-status" role="status" aria-live="polite"></div>
+          </form>
+        </div>
+      </details>
+    </section>
+
+    <section class="card-section" id="fxSection" aria-labelledby="fxHeading">
+      <div class="card-head">
+        <h2 id="fxHeading">Display &amp; Ambient FX</h2>
+        <span id="fxStatusBadge" class="status-pill ok">FX Playing</span>
+      </div>
+
+      <p id="fxHelpText" class="help-text">
+        Control continuous background particles, spine comet, sweep light, tile shimmer, and glow pulses on the Order Block terminal. Live quotes and the hover inspector always stay active.
+      </p>
+
+      <div class="btn-row">
+        <button type="button" id="fxToggleBtn" class="btn-ui fx-toggle-btn is-on" role="switch" aria-checked="true" aria-label="Toggle ambient FX">
+          <span class="fx-switch-track" aria-hidden="true"><span class="fx-switch-thumb"></span></span>
+          <span id="fxToggleLabel" class="fx-toggle-label">Play FX</span>
+        </button>
+      </div>
+      <div id="fxStatusMsg" class="form-status" role="status" aria-live="polite"></div>
+    </section>
+
+    <section class="card-section" id="rulesSection" aria-labelledby="rulesHeading">
+      <div class="card-head">
+        <h2 id="rulesHeading">Terminal Rules</h2>
+      </div>
+
+      <form id="rulesForm" aria-labelledby="rulesHeading" method="POST" action="/api/settings" novalidate>
+        <fieldset class="rule-group">
+          <legend class="visually-hidden">Polling and Filter Rules</legend>
+
+          <div class="field">
+            <label for="cfgPollInterval">Poll Frequency (sec)</label>
+            <input
+              type="number"
+              id="cfgPollInterval"
+              name="pollIntervalSec"
+              class="control"
+              min="15"
+              max="300"
+              step="5"
+              required
+              inputmode="numeric"
+              data-error="pollError"
+            >
+            <div id="pollError" class="error-msg">
+              <span role="img" aria-label="Error">❌</span> Enter a value between 15 and 300.
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="cfgTopN">Top-N per Side</label>
+            <input
+              type="number"
+              id="cfgTopN"
+              name="topN"
+              class="control"
+              min="1"
+              max="15"
+              step="1"
+              required
+              inputmode="numeric"
+              data-error="topNError"
+            >
+            <div id="topNError" class="error-msg">
+              <span role="img" aria-label="Error">❌</span> Enter a value between 1 and 15.
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="cfgMinAgree">Min Signals (1–5)</label>
+            <input
+              type="number"
+              id="cfgMinAgree"
+              name="minAgree"
+              class="control"
+              min="1"
+              max="5"
+              step="1"
+              required
+              inputmode="numeric"
+              data-error="agreeError"
+            >
+            <div id="agreeError" class="error-msg">
+              <span role="img" aria-label="Error">❌</span> Enter a value between 1 and 5.
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="cfgObProx">OB Proximity (%)</label>
+            <input
+              type="number"
+              id="cfgObProx"
+              name="obProximityPct"
+              class="control"
+              min="0.05"
+              max="5"
+              step="0.05"
+              required
+              inputmode="decimal"
+              data-error="proxError"
+            >
+            <div id="proxError" class="error-msg">
+              <span role="img" aria-label="Error">❌</span> Enter a value between 0.05 and 5.
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="cfgConfirmPolls">Confirm Polls</label>
+            <input
+              type="number"
+              id="cfgConfirmPolls"
+              name="confirmPolls"
+              class="control"
+              min="1"
+              max="5"
+              step="1"
+              required
+              inputmode="numeric"
+              data-error="confirmError"
+            >
+            <div id="confirmError" class="error-msg">
+              <span role="img" aria-label="Error">❌</span> Enter a value between 1 and 5.
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="cfgMinPrice">Min Price (₹)</label>
+            <input
+              type="number"
+              id="cfgMinPrice"
+              name="minPrice"
+              class="control"
+              min="0"
+              step="10"
+              required
+              inputmode="numeric"
+              data-error="priceError"
+            >
+            <div id="priceError" class="error-msg">
+              <span role="img" aria-label="Error">❌</span> Enter 0 or higher.
+            </div>
+          </div>
+
+          <div class="field full">
+            <label for="cfgWatchlist">Watchlist (comma-separated, blank = all NSE cash stocks)</label>
+            <input
+              type="text"
+              id="cfgWatchlist"
+              name="watchlist"
+              class="control"
+              placeholder="RELIANCE, ICICIBANK, PAYTM"
+              autocorrect="off"
+              autocapitalize="characters"
+              spellcheck="false"
+            >
+          </div>
+
+          <div class="field full">
+            <label for="cfgIgnore">Ignore Symbols</label>
+            <input
+              type="text"
+              id="cfgIgnore"
+              name="ignoreSymbols"
+              class="control"
+              placeholder="IDEA, YESBANK"
+              autocorrect="off"
+              autocapitalize="characters"
+              spellcheck="false"
+            >
+          </div>
+        </fieldset>
+
+        <div class="btn-row">
+          <button type="submit" id="saveRulesBtn" class="btn-ui">Save Rules</button>
+        </div>
+        <div id="rulesStatusMsg" class="form-status" role="status" aria-live="polite"></div>
+      </form>
+    </section>
+  </main>
+</body>
+</html>

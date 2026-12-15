@@ -1,0 +1,34 @@
+{
+  "name": "tredye-flow-alerts",
+  "version": "1.0.0",
+  "description": "Order-flow & order-block terminal powered by Upstox APIs. Never places trades.",
+  "private": true,
+  "engines": {
+    "node": ">=22.5"
+  },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env src/index.js",
+    "dev": "node --env-file-if-exists=.env src/index.js",
+    "build": "next build",
+    "next:dev": "next dev -p 3000",
+    "dry-run": "node --env-file-if-exists=.env src/index.js --dry-run",
+    "test": "node --test test/engine.test.js test/fixes.test.js test/ob-backtest.test.js test/orderblock-rules.test.js test/live-path.test.js test/oi-buildup.test.js test/feed-health.test.js test/rule-trend.test.js test/capture-preview.test.js test/env.test.js test/backtest-cache.test.js",
+    "backtest:ob": "node --env-file-if-exists=.env scripts/backtest-ob.js",
+    "backtest:trend": "node --env-file-if-exists=.env scripts/backtest-ob.js --days 90 --trend --quiet",
+    "preview": "node --env-file-if-exists=.env scripts/capture-preview.js"
+  },
+  "dependencies": {
+    "@fontsource/barlow-condensed": "^5.3.0",
+    "@fontsource/inter-tight": "^5.3.0",
+    "@fontsource/jetbrains-mono": "^5.3.0",
+    "compression": "^1.8.2",
+    "express": "^5.3.0",
+    "gsap": "^3.15.1",
+    "lucide": "^1.72.0",
+    "next": "^16.4.6",
+    "protobufjs": "^8.8.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "ws": "^8.22.2"
+  }
+}
