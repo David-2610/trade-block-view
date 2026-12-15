@@ -1,283 +1,184 @@
-# Tredye Flow Alerts — Order Block & Order-Flow Terminal
+# Trade Block View by David
 
-A free, open-source ([MIT](LICENSE)) local alternative to [order-block.com/app/orderblock](https://order-block.com/app/orderblock) — a self-hosted Node.js service and real-time **Order Block Terminal** (`http://localhost:4600`) that monitors **218 NSE F&O stocks** during NSE market hours (`09:15–15:30 IST`), blends **Tredye Order Flow** (`cvd`, `poc`, `buildup`, 3m profiles) with **Upstox live quotes, depth, intraday candles & WebSocket V3 ticks**, and detects actionable **Order Blocks (`₹bot–top`)**.
+![Node.js 22.13+](https://img.shields.io/badge/Node.js-22.13%2B-339933) ![Express 5](https://img.shields.io/badge/Express-5-333333) ![SQLite](https://img.shields.io/badge/SQLite-local-003B57) ![Upstox WebSocket V3](https://img.shields.io/badge/Upstox-WebSocket%20V3-6940A5)
 
-> **Manual Review Only:** This project is for market research and manual chart review. It **never places orders** and is not financial advice.
+## Project introduction
 
----
+Trade Block View is a local market intelligence dashboard for discovering intraday moves in NSE cash equities. Follow market breadth, narrow the universe by liquidity and price, and inspect individual setups alongside their sector. Upstox supplies market data. Supported stocks open in Groww for manual trading.
 
-## Preview
+![Dark dashboard with bullish and bearish flows, ranked movers and detailed analysis](docs/preview-dark.jpg)
 
-![Order Block Terminal Walkthrough](docs/demo.gif)
+Both screenshots show the running dashboard with **2,627 synthetic stocks**. The symbols, prices and charts illustrate the interface. They do not represent a trading session.
 
-_Captured live from the running dashboard: overview, hover inspector (bull and bear), Setup Score sort, Bullish and Bearish views, light mode, and the Edge report's rule charts. Regenerate with `npm run preview`._
+### Contents
 
-<details>
-<summary>Static screenshots (Dark Mode Inspector, Light Mode, Edge rule charts)</summary>
+[Introduction](#project-introduction) · [Features](#key-features) · [Stack](#technology-stack) · [Architecture](#system-architecture) · [Setup](#installation-and-setup) · [Usage](#dashboard-usage) · [Performance](#performance-optimizations) · [Directory](#project-directory-structure) · [Security](#security-and-privacy) · [Disclaimer](#disclaimer) · [License](#license-and-acknowledgements) · [Maintainer](#maintainer)
 
-| Dark Mode (Hover Inspector &amp; OB Zone) | Light Mode |
-| :---: | :---: |
-| ![Order Block Terminal Dark Mode](docs/preview-dark.jpg) | ![Order Block Terminal Light Mode](docs/preview-light.jpg) |
+## Key features
 
-**Order-block rules over time** (`/edge`): each rule's weekly win rate, trades that met it vs. trades that broke it.
+- **Market flow** connects sector performance and market breadth to bullish and bearish rankings. Up to 28 distinct active cards per side feed the detailed panels.
+- **Scanner** combines share volume, LTP, traded value, spread and best-level depth. Sort by price movement, volume, relative volume (RVOL), turnover, price, setup score or flow.
+- **Circuit monitoring** separates stocks trading at the reported upper or lower limit from the active rankings. The displayed change reflects the stock's actual move.
+- **Analysis** includes support and resistance, order blocks, volume profiles, flow confluence and tracked alert outcomes. Flow is an estimate of activity. It cannot identify an institution.
+- **Trading links** resolve individual Groww destinations on demand. A companion Chrome extension can open background tabs.
+- **Display controls** include light and dark themes, three performance modes and reduced rendering when closed or hidden.
 
-![Order-block rules over time on the Edge report](docs/preview-edge.jpg)
+## Technology stack
 
-</details>
+| Layer | Implementation |
+| --- | --- |
+| Browser | JavaScript, HTML, CSS, Canvas, SVG, GSAP and locally served fonts |
+| Server | Node.js, Express 5, compression and built-in SQLite |
+| Market data | Upstox REST, WebSocket V3, ws and Protocol Buffers |
+| State | In-memory symbol maps, SQLite history, browser preferences and a theme cookie |
+| Secondary frontend | Next.js 16 and React 19 route components |
 
----
+## System architecture
 
-## Features
-
-- **Try Immediately Offline (`npm run demo`):** Built-in NSE sample dataset (`data/sample-fixture.js`) so anyone can explore the terminal without Upstox or Tredye credentials.
-- **5-Stage Order-Flow Funnel (`/app/orderblock`):** Ranks 218 NSE F&O stocks across 5 confluence signals (`VWAP`, `POC`, `Buy%`, `CVD`, `Book Imbalance`), sector filters, side filters (`All`, `Bullish`, `Bearish`), and 3 ranking modes.
-- **Volume-at-Price Tiles:** Each top-20 contender's tile is a real volume profile built from its 5-minute Upstox candles (POC, 70% value area, VWAP, Order Block zone), with an aggressive **buy / sell split** per price from the live WebSocket feed. See [Reading the Order Block Tiles](#reading-the-order-block-tiles).
-- **Automated Order Block Detection:** Identifies unmitigated Bullish/Bearish Order Blocks on intraday candles with invalidation and proximity scoring (`IN_ZONE`, `RETESTED_HELD`, `UNTESTED`).
-- **Live Upstox Integration:** Supports both **1-Year Analytics Tokens** and **Daily OAuth Login**, plus WebSocket V3 real-time ticks and 5-level market depth.
-- **Local SQLite Persistence:** Stores alerts and terminal rule settings locally via Node's built-in `node:sqlite` (`data/tredye-alerts.db`).
-- **Dark & Light Themes:** Defaults to your OS/browser preference with a sidebar theme toggle (`src/server/public/nav-rail.js`).
-
----
-
-## Quick Start (No Credentials Required)
-
-### Prerequisites
-- **Node.js `>= 22.5`** (required for the built-in `node:sqlite` module)
-
-### Clone, Install & Run Demo
-
-```bash
-git clone https://github.com/rohitprasad-code/tredye-noti.git
-cd tredye-noti
-npm install
-
-# Start with built-in NSE sample data (no API keys needed)
-npm run demo
+```mermaid
+flowchart LR
+  U[Upstox REST and WebSocket] --> F[Quote and candle ingestion]
+  F --> S[In-memory market state]
+  S --> A[Flow, levels and order blocks]
+  A --> DB[(Local SQLite)]
+  DB --> R[Scanner and rankings]
+  A --> R
+  R -->|HTTP snapshots| D[Dashboard]
+  S -->|Server-sent events| D
+  D -->|Symbol and ISIN| L[Groww link resolver]
+  L -->|Verified destination| T[Manual trading tab]
 ```
 
-Then open **http://localhost:4600** in your browser.
+The service polls the equity universe and merges incoming ticks by symbol. WebSocket coverage is capped at 2,000 instruments. Other equities depend on quote refreshes. Feed updates notify the browser, which requests snapshots at a controlled cadence. The server applies scanner criteria, separates circuits and ranks the remaining candidates. The browser draws the flow and updates cards. Read the [ranking guide](docs/ORDER_FLOW_RANKING.md) for scoring details.
 
----
+## Installation and setup
 
-## Available Scripts
+Use Git, Node.js **22.13 or newer** with npm, a current browser and a writable working directory. Node 24 was used for verification. Live operation requires an Upstox account with the appropriate market data access.
 
-| Command | Description |
-| :--- | :--- |
-| `npm run demo` | Start the terminal on `:4600` using built-in sample data only (`--demo`) |
-| `npm start` | Start the live service & dashboard (`node --env-file-if-exists=.env src/index.js`) |
-| `npm run dev` | Same as `npm start` for local development |
-| `npm run dry-run` | Print a single CLI summary of top setups & alerts and exit (`--dry-run`) |
-| `npm test` | Run the test suite (`test/*.test.js`: engine, fixes, order-block backtest and rules, live path, OI build-up, feed health, rule trend, preview capture, .env writes, Zerodha MCP, backtest cache — 96 tests) |
-| `npm run backtest:ob` | Backtest order-block retests on Upstox 3-minute history (`--days 90`, `--offline`); a rerun fetches only the days after the cache ends; see [docs/ORDER_BLOCK_BACKTEST.md](docs/ORDER_BLOCK_BACKTEST.md) |
-| `npm run backtest:trend` | Rebuild the week-by-week rule charts on `/edge` (`data/ob-rule-trend.json`); the server also does this after each close |
-| `npm run preview` | Re-capture the README preview from the running dashboard (`docs/demo.gif`, `preview-dark.jpg`, `preview-light.jpg`, `preview-edge.jpg`). Needs the service up, `ffmpeg`, and a Chromium (`CHROME_PATH`, Playwright's cached Chromium, or Google Chrome); about 2 minutes. `--url`, `--out`, `--keep` (keep the raw PNG slides) |
-| `npm run next:dev` | Run the standalone Next.js App Router UI shell (`src/app/`) on port `3000` |
-| `npm run build` | Build the Next.js App Router frontend (`next build`) |
+```sh
+git clone https://github.com/David-2610/trade-block-view.git
+cd trade-block-view
+npm ci
+node -e "const fs=require('node:fs'); fs.copyFileSync('.env.example','.env',fs.constants.COPYFILE_EXCL)"
+npm run dev
+```
 
-> **Note:** `npm start` / `npm run demo` serves the complete Express backend, API endpoints, and terminal UI at `http://localhost:4600`.
+The copy command protects an existing `.env`. Skip it when upgrading. Open [the dashboard](http://localhost:4600/app/orderblock) and [Settings](http://localhost:4600/app/settings). Without credentials, the server can start but live quotes will be unavailable.
 
----
+### Configure Upstox
 
-## Pages & Navigation
+Choose one authentication path in Settings. Save an eligible analytics token with **Save 1-Year Token**, or expand **Daily OAuth Login**, enter the application credentials and complete the provider sign-in. Register the exact redirect URI with Upstox. Alternatively, populate the matching entries in [the environment template](.env.example) locally.
 
-- **`/` or `/app/orderblock` — Order Block Terminal:** Live 218-stock flow funnel, sector & side filters (`All`, `Bullish`, `Bearish`), 3 sort modes, 15m/5m candlestick & Order Block cards, hover inspector, and dark/light theme toggle.
-- **`/app/edge` — Edge Report:** What price did after every live alert — 5/15/30/60-min and close returns, MFE/MAE, and whether T1 or the stop traded first — grouped by confluence, OB status, strength, time of day, type and sector. At the top, **order-block rules over time**: one chart per live rule (see below).
-- **`/app/settings` (or `/settings`) — Settings:** Accessible from the bottom **⚙ Settings** icon in the left sidebar. Configure **Upstox API** credentials (1-Year Analytics Token or OAuth login), **Display & Ambient FX**, and **Terminal Rules** (poll interval, Top-N, min confluence signals, OB proximity %, confirm polls, min price, watchlist, and ignore list).
+| Variable | Purpose |
+| --- | --- |
+| `PORT` | Local port, default 4600 |
+| `UPSTOX_API_KEY`, `UPSTOX_API_SECRET` | OAuth application credentials |
+| `UPSTOX_REDIRECT_URI` | Defaults to `http://localhost:4600/api/upstox/callback`. Update it alongside any port change |
+| `UPSTOX_ACCESS_TOKEN`, `UPSTOX_EXTENDED_TOKEN` | Access or extended token, according to authentication method |
+| `POLL_ALWAYS` | Leave false for normal market-hours polling |
+| `CHROME_PATH` | Optional Chromium executable override for previews. Export it in the shell when running the benchmark directly |
 
----
+### Build and deployment
 
-## Connecting Live Data (Optional: Upstox + Tredye)
-
-Without live credentials, the app falls back to the built-in **NSE Sample Replay** (`RELIANCE`, `ICICIBANK`, `BHARTIARTL`, `TATAMOTORS`, `INFY`, `TCS`, etc.).
-
-### 1. Upstox Real-Time Quotes, Depth & WebSocket V3
-1. Open **http://localhost:4600/app/settings** (or click **⚙** at the bottom of the left sidebar).
-2. **Option A — 1-Year Analytics Token (Recommended):** Generate an Analytics Token in [Upstox Developer Apps](https://account.upstox.com/developer/apps), paste it under **One-Time Login**, and click **Save 1-Year Token**.
-3. **Option B — Daily OAuth Login:** In the [Upstox Developer Console](https://account.upstox.com/developer/apps/createapp), set your app's **Redirect URL** to:
-   ```text
-   http://localhost:4600/api/upstox/callback
-   ```
-   Paste your **API Key** and **API Secret** on `/app/settings` and click **Save & Login with Upstox** (saved locally in `.env`).
-
-### 1b. Alternative: Zerodha Kite MCP (`https://mcp.kite.trade/mcp`)
-Instead of Upstox, you can connect via Zerodha's **Kite Model Context Protocol (MCP)** server:
-1. Open **http://localhost:4600/app/settings** → **Zerodha Kite MCP**.
-2. Keep the default Streamable HTTP URL (`https://mcp.kite.trade/mcp`) or configure `sse` / local `stdio` (`ZERODHA_MCP_COMMAND` + `ZERODHA_MCP_ARGS`).
-3. Click **Login via Kite MCP** to authorize in your Zerodha browser session (or paste a Bearer token), then click **Verify & Activate MCP** (or set `MARKET_DATA_PROVIDER=zerodha_mcp` in `.env`).
-4. For historical backtests with Zerodha MCP, pass `--provider zerodha-mcp` to `npm run backtest:ob`.
-
-### 2. Tredye Session (`.env`)
-Copy `.env.example` to `.env` and set `TREDYE_EMAIL` + `TREDYE_PASSWORD` (or `TREDYE_COOKIE` from Chrome DevTools `Network` → `/api/orderflow` → `Cookie`).
-
-```bash
-cp .env.example .env
+```sh
+npm test
+npm run build
 npm start
 ```
 
----
+Stop the development service before starting another instance on the same port. Both `npm run dev` and `npm start` launch the Express dashboard on loopback. On Windows, `start-orderblock.bat` also opens the browser. Run a single service from the checkout root with persistent private storage for `data/` and `.env`. The [macOS launch agent example](scripts/com.tradeblockview.server.plist.example) requires absolute paths for the checkout and Node executable.
 
-## Optional: macOS Background Service (`launchd`)
+`npm run build` builds the separate Next.js pages. `npm run next:dev` previews that shell on port 3000. The live dashboard needs the Express API, event stream and asset routes. Deploying only the Next.js output omits those services.
 
-Run the terminal continuously: it starts at login and launchd restarts it within seconds if it crashes or is killed (at most once every 15 s, so a crash loop cannot spin).
+## Dashboard usage
 
-1. Copy `scripts/com.tredye.alerts.plist.example` to `~/Library/LaunchAgents/com.tredye.alerts.plist`.
-2. Replace `/path/to/tredye-noti` with your checkout's path (and the node path if `command -v node` differs).
-3. Stop any server you started by hand (port 4600 must be free), then load it:
-   ```bash
-   launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.tredye.alerts.plist
-   ```
+1. Search by symbol with **Ctrl+K** or **⌘K**. Select a result, flow card or circuit entry. Ordinary selection offers symbol copying and a **Trade on Groww** link.
+2. Choose a sector and **All**, **Bullish** or **Bearish**. The expanded layers show the next qualifying stocks. The detailed panels repeat leaders for closer inspection.
+3. Open **Filters**. For example, enable **Volume Filter**, select lakhs and enter 5 to 50. Enable **Price Filter** and enter ₹50 to ₹500. Press **Apply Filters**. Both ranges are inclusive. Blank endpoints leave that side open. **Reset Filters** clears stored ranges.
+4. Check the matching count alongside overall breadth. Use **Top Gainers** or **Top Losers** for directional percentage ranking. **Top Movers · Volume & Flow** includes an activity adjustment. Other choices include absolute percentage or rupee change, ascending or descending volume or price, highest traded value, RVOL, Setup Score and Strongest Flow.
+5. Check the circuit lists separately. The scanner compares LTP to instrument-specific limits. It does not impose a universal 20% threshold.
+6. In Settings, choose **Eco**, **Balanced** or **High Performance**. The selection persists locally. Explore tracked alert outcomes in the [Edge Report](http://localhost:4600/app/edge).
 
-| Task | Command |
-| :--- | :--- |
-| Status (state, pid, restarts) | `launchctl print gui/$(id -u)/com.tredye.alerts` |
-| Restart (e.g. to load new server code) | `launchctl kickstart -k gui/$(id -u)/com.tredye.alerts` |
-| Stop and unload | `launchctl bootout gui/$(id -u)/com.tredye.alerts` |
-| Logs | `tail -f data/service.out.log data/service.err.log` |
+![Light dashboard with the scanner open and market breadth summary](docs/preview-light.jpg)
 
-Today's live candles are saved in `data/live-candles/`, so a restart picks up where it left off without re-fetching the day from Upstox.
+### Reading liquidity
 
----
+Volume counts cumulative session shares. K, L and Cr represent 1,000, 100,000 and 10,000,000. Traded value uses a reported total when available. Volume multiplied by quoted VWAP is marked as an estimate. Spread uses the bid-ask midpoint. Minimum depth applies to both best quotes. Missing or stale readings cannot qualify for filters requiring those readings.
 
-## Ranking Modes, Flow Scoring & Order Blocks
+RVOL compares cumulative volume with 3–20 prior local sessions at the same five-minute interval or close. Allow time to accumulate history. See [scanner rules](docs/SCANNER_PERFORMANCE.md) for freshness limits and warm-up behavior.
 
-For full formulas and examples, see [docs/ORDER_FLOW_RANKING.md](docs/ORDER_FLOW_RANKING.md). For how order-block retests actually performed on 3 months of history (and which block traits matter), see [docs/ORDER_BLOCK_BACKTEST.md](docs/ORDER_BLOCK_BACKTEST.md).
+### Trading through Groww
 
-1. **5-Signal Confluence Check (`src/engine/flow.js`):**
-   - `LTP > VWAP`
-   - `LTP > POC` (Point of Control)
-   - `Buy% > 50%`
-   - `CVD > 0` (Cumulative Volume Delta)
-   - `Book Imbalance > 0` (live Upstox `tbq`/`tsq` or `depth` levels)
-2. **Strength Score (`0–100`):**
-   Weights confluence agreement (`40%`), buy/sell dominance (`20%`), P90-normalized rupee CVD (`15%`), order-book imbalance (`10%`), and VWAP extension (`15%`).
-3. **Setup Score (`0–100`):**
-   Combines **60% Flow Strength**, **20% Price Momentum** (`|chgPct|` up to 5%), and **20% Aligned Order Block Proximity** (`IN_ZONE` = 20, `RETESTED_HELD <= 0.5%` = 17, `UNTESTED <= 0.5%` = 15, `<= 1.5%` = 10, active = 5), scaled by the block's **quality** (below).
-4. **Terminal Sort Modes (`/app/orderblock`):**
-   - **`Max Gains (Bulls & Bears)`** *(default)* — Pure `|chgPct|` descending (ties broken by `strengthScore` and directional flow).
-   - **`Setup Score (Flow + OB)`** — Ranks by `setupScore` (`0–100`).
-   - **`Strongest Flow`** — Ranks by `agree` count (`5/5` first) then `strengthScore`.
-   - **Live inputs:** when the Tredye feed is not from the current session, the flow inputs only it supplies — **POC**, **CVD** and **buy %** (until the live buy/sell classifier is reliable) — are rebuilt from each stock's own 1-minute Upstox tape (`src/engine/tape-flow.js`: volume-at-price POC, bar tick-rule CVD, up-volume share). VWAP, volume and book imbalance were already live, so both score-based sorts rank on today's data. The snapshot reports `meta.flowSource` (`UPSTOX_TAPE` or `TREDYE`).
-   - **On the funnel:** each side's 3 picks under the active sort are named at their lane's end (`#1 TVSMOTOR +3.70%`), and the ladder bars right of NOW show the sort's own measure (|%|, setup score, or agree-then-strength), so they shrink from the top in rank order.
-5. **Order Block Detection (`src/engine/orderblocks.js`):**
-   - **Bullish OB (Buy Zone):** Last down candle (`close < open`) before a 1–3 candle impulse (`>= 1.8×` average candle range) breaking the prior 7-candle high.
-   - **Bearish OB (Sell Zone):** Last up candle (`close > open`) before a 1–3 candle impulse (`>= 1.8×` average candle range) breaking the prior 7-candle low.
-   - **Closed candles only:** the still-forming candle is ignored, so a block cannot appear and vanish within the minute. Tredye tuples and Upstox candle objects are both accepted.
-6. **Actionable Block Selection** (rules from the [3-month retest backtest](docs/ORDER_BLOCK_BACKTEST.md), `OB_RULES`):
-   - **Hard filters:** only blocks within **1.5%** of price and narrower than **2.5 × ATR** are attached to a stock.
-   - **Ranking:** status (`IN_ZONE` → `UNTESTED` → `RETESTED_HELD`), then **quality**, then distance. Impulse size (`str`) no longer earns priority.
-   - **Quality (0–100):** −10 thin (< 0.5 ATR) or wide (≥ 1.5 ATR) zone · −10 aging (30+ bars) / −25 stale (60+ bars) · −20 `str ≥ 5` / −35 `str ≥ 8` · −15 against session VWAP · −15 after 14:30. Shown as `quality` / `qualityNotes` on each block.
-   - **Reference stop:** 0.5 × ATR beyond the zone's far edge.
-   - **Alerts:** `IN_ZONE` / `APPROACHING_OB` alerts after 14:30 or against VWAP fire one priority lower with a caution note.
-   - **Flow snapshots:** every live in-session poll stores each stock's flow state (`flow_snapshots`, 60-day retention, ~9 KB per poll) so flow + order-block setups can be backtested next.
+The resolver checks the NSE symbol and ISIN against Groww search and confirms the terminal link on the matching listing. Missing, ambiguous or unavailable matches leave trading disabled. Verify the instrument in Groww and place any order yourself.
 
----
+For inactive tabs, open `chrome://extensions`, enable **Developer mode**, choose **Load unpacked** and select [groww-tabs](groww-tabs/). Reload the local dashboard. Hold **Windows** or **Ctrl** while clicking a supported stock. Use Ctrl if the operating system intercepts Windows-key clicks. Without the extension, use the regular trading link. Browser settings control focus for ordinary links.
 
-## Reading the Order Block Tiles
+## Performance optimizations
 
-Each tile in the funnel (top 20 contenders per side) is a **volume-at-price ladder**: one horizontal bar per price level, highest price at the top. Nothing in it is simulated.
+The browser coalesces live refreshes, retains unchanged cards during stable rankings and mounts bounded windows for long lists. The scanner loads on demand. The server caches unchanged closed-market rankings. Hidden tabs defer rendering and closed sessions suspend ambient effects. New activity resumes updates.
 
-| Element | Meaning |
-| :--- | :--- |
-| **Bar length** | Volume traded at that price today, from the stock's real 5-minute candles (each candle's volume spread evenly across its high–low range). Measured against the stock's own average level, so the scale is the **same on every tile**: full width = 4× an average level. |
-| **🟩 Green** | **Aggressive buy** volume — trades that lifted the offer (paid the ask). |
-| **🟥 Red** | **Aggressive sell** volume — trades that hit the bid. |
-| **⬜ Grey** | Volume whose side is **unknown**: it traded before the live feed started, or it could not be classified. |
-| **White bar + `POC`** | Point of Control — the day's busiest price. |
-| **Brighter bars + left-edge bracket** | Value area — the band holding 70% of the day's volume. |
-| **End tick on a bar** | That level is above 4× average and is capped at full width. |
-| **Empty rows** | Prices the stock did not trade today. |
-| **Green / red box** | The Order Block zone. **Blue dotted line** = VWAP. **White chip** = LTP. |
-| **`NO VOLUME DATA`** | No candles were available for that stock. |
+| Mode | Minimum automatic refresh interval | Drawing pixel ratio cap |
+| --- | ---: | ---: |
+| Eco | 5 s | 1 |
+| Balanced (default) | 2.5 s | 1.25 |
+| High Performance | 1 s | 2 |
 
-**How to read it:** at a bullish Order Block, mostly **green** rows mean buyers defended the zone; mostly **red** means sellers were hitting it; mostly **grey** means there is not enough classified volume to judge. Hover a tile to see when the split started and what share of the day's volume is classified.
+Eco reduces decorative work and drawing resolution for laptops with integrated graphics. Modes use the same ranking engine and market inputs.
 
-**Hover a ladder row** for its exact numbers: price band, POC / value area / OB tags, volume and × average, aggressive buy / sell, buy %, Δ, and how much of the row's volume has a known side.
+### Measured comparison
 
-### Funnel lanes and the hover card
+Medians of three cold-profile runs per version in headless Chrome at 1440 × 900, with 2,627 synthetic quotes. These measurements compare commit `e012d09` with the scanner optimization before rebranding.
 
-- **Every lane is the stock's real session path.** One 1-minute tape per stock is built from live Upstox ticks and backfilled from Upstox's 1-minute intraday candles once a day (`src/engine/live-path.js`, saved in `data/live-candles/` so restarts do not re-fetch). Lanes and order blocks use 3-minute candles from it, charts and tiles 5-minute candles — so a lane and its chart are the same data. A lane is modelled only when a stock has no candles from 09:15 yet, and the hover card then says `Path: modelled`.
-- **Time (horizontal):** 09:15 → now across the full width while the market is open (the session stretches to fit as the day goes on); the whole session after the close.
-- **Height (vertical): % change, each side filling its own space.** The zero line sits at the bullish / bearish split by count (e.g. 123 : 95 gives the bulls 123/218 of the height). The day's highest % touches the top edge and the lowest % the bottom edge; each side is linear, so a lane keeps the shape of its own chart. The two sides have their own px-per-% — read % across sides from the axis labels. After NOW, a short curve hands each lane to its rank row in the ladder.
-- **10%+ movers** are highlighted along their real path and labelled with their % at NOW (labels stack when several end close together):
-  - **Down 10% or more — amber "event":** `EVENT RISK · NO TRADE`, left out of the picks; each one (up to 3) gets its own event card.
-  - **Up 10% or more — cyan "surge":** still an ordinary bullish pick, with a cyan tile outline, a `▲ +10% SURGE` tag on its card and a line in the hover card.
-- **Breadth line (white):** (advancers − decliners) ÷ stocks at every 3-minute step from the real paths, around the zero line — above it when more names are up — and named at NOW (`breadth 123↑ 95↓`).
-- **Crowd walls (blue):** the day's busiest % levels — where the most stock-minutes were spent, outside the ±0.15% crowd at zero, visited by at least 5 different stocks (or 3%), up to 2 a side. A wall starts when that level first held 40% of its peak crowd and ends with a white dot if the crowd later left; it is labelled with its %. A side with no such level draws none.
-- **OI build-up mix:** under the breadth label, a bar splitting the stocks with futures into long build-up · short covering · short build-up · long unwinding (hover it for the counts) — whether the move is new positions or old ones exiting.
-- The same live candles feed order-block detection, ATR and outcome tracking.
-- **Hover card honesty:** rupee flow and flow signals come from the Tredye feed; when that feed is not from today (and the tape could not stand in) they are greyed with its last-update date. Order-block levels and the full-day chart appear only for the top 20 per side, whose candles are real.
+| Measurement | Baseline | Balanced |
+| --- | ---: | ---: |
+| Navigation load event | 91.3 ms | 147.8 ms |
+| All 56 cards present | 1,782.4 ms | 528.7 ms |
+| Search open and layout | 97.1 ms | 7.6 ms |
+| One off-card price update and layout | 1,738.9 ms | 41.3 ms |
+| Mounted search rows | 2,627 | 50 |
+| Main-thread blocking time | 3,414 ms | 285 ms |
+| JavaScript heap after collection | 8.50 MiB | 8.50 MiB |
+| Compressed dashboard JavaScript | 149,258 B | 99,486 B |
 
-### Live open interest (stock futures)
+Cold navigation took longer with first-request compilation, while cards appeared sooner. These runs did not measure hardware GPU utilization or establish performance on a physical Core i3 laptop. The live route renders outside React. See the [full benchmark and limitations](docs/SCANNER_PERFORMANCE.md).
 
-OI change and the build-up label on every tile, ticket and hover card come from each stock's own futures on Upstox, not the Tredye feed:
+With Chrome installed, run the isolated browser checks or regenerate the illustrated screenshots from synthetic data.
 
-- **Contracts:** the near + next-month future of each stock (from the Upstox instrument list), subscribed on the same WebSocket as the stocks. Summing both keeps the change honest in the rollover week, when positions move from one contract to the next.
-- **Change:** current OI vs the previous session's official close (Upstox daily candles, which match NSE's bhavcopy). Fetched once per session — one request per contract, ~4 a second, after the tape backfill — and saved in `data/futures-oi/<session>.json`.
-- **While trading:** current = live OI from the feed. **After the close:** current = the session's official close OI as soon as Upstox publishes it (re-checked hourly until then). The exchange's live OI drifts from the official figure during the day — SWIGGY's December future on 11 Dec 2026 ended at 126,987,150 live vs 100,754,600 official — so the official figure wins once it exists. The hover card says which one it shows (`live` / `NSE close`).
-- **Build-up:** price up + OI up → long build-up · price down + OI up → short build-up · price up + OI down → short covering · price down + OI down → long unwinding.
-- Stocks without futures (e.g. IREDA, IEX) show no OI; their label is inferred from price + CVD and greyed as such.
-
-### Stale feed warnings
-
-A dead feed sends nothing, so the page used to keep showing `WS LIVE` and the last prices as if they were current. Now, while NSE is open:
-
-- **Header:** no new market data for 30 s on the WebSocket (150 s when polling) turns the clock amber: `STALLED 42s 13:31:25`. It clears on the next tick.
-- **Tiles:** a stock with no trade for 2 minutes gets a `NO TRADE 3m` tab on its tile's top edge (desktop and phone), and its hover card says `no trade for 3m · price is the last trade`. The age comes from the exchange's last-trade time on each tick (`src/engine/feed-health.js`), counted from 09:15 at the earliest, so the previous close never reads as a gap at the open.
-- **Why 2 minutes:** on the 1-minute tape (11 and 14 Dec 2026), only 3–4 of 218 stocks a day ever went 2 minutes without a trade (SHREECEM's longest gap: 7 minutes), so the badge marks something unusual, not the market's normal pauses.
-- **Silent-socket watchdog** (`src/upstox/client.js`, rule in `src/engine/feed-health.js`): a WebSocket can stay open while the feed behind it dies — on 14 Dec 2026 the stocks ticking per minute fell from 218 to 1 between 14:10 and 14:14 with no close or error, so the reconnect-on-close never fired and prices updated only from the once-a-minute REST poll. Every 10 s in market hours, if fewer than 10% of the subscribed stocks (and fewer than 5) ticked in the last minute, the socket is dropped and reconnected. Each reconnect gets a grace period before it is judged again — 45 s, doubling with every reconnect that brings nothing back (90 s, 180 s, then every 5 min) — so a real exchange halt is not hammered. `/api/upstox/status` shows `wsTickAt` (last WebSocket tick; `lastTickAt` also moves on REST polls), `wsActiveStocks` and `wsSilentReconnects`.
-
-### Order-block rules over time (`/edge`)
-
-One small chart per rule the live ranking applies (`OB_RULES`: zone width, the 2.5 ATR hard filter, staleness, impulse strength, VWAP side, time of day), from the same backtest as `npm run backtest:ob` (`src/engine/rule-trend.js`):
-
-- **Trades:** the live setup only — limit at the zone edge, stop 0.5 × ATR beyond it, first retest, target 1.5R.
-- **Lines:** weekly win % (target before stop) of trades that **met** the rule (blue, solid) vs trades that **broke** it (orange, dashed). Hollow points: under 30 trades that week. Shaded: the last 4 weeks. Hover or focus a chart for each week's win %, net R and trade count; the table view lists every number.
-- **Verdict** (met − broken net R over the last 4 weeks, after a 0.05% cost, in standard errors): `holding` (≥ 2 SE ahead), `weakening` (it was ahead over the window, now 1–2 SE behind), `fading` (≥ 2 SE behind: the rule has stopped working), `no edge`, `unclear` (within noise).
-- **Refresh:** after each session closes (once Upstox has its candles, ~15:50 IST), the server re-runs the backtest in a child process, fetching only the missing days into `data/backtest-cache/`. Upstox's historical endpoint never includes the current day, so the day just closed comes from its intraday endpoint. A cache counts only the days it holds full bars for.
-- **Failures:** each Upstox request gives up after 30 s and is retried (up to 4 tries). A symbol that still fails falls back to its cached days. If more than 10% of symbols fail, nothing is written and the server retries 2 h later. The server log gives the reason: a timeout, or the exit code with the run's last error line.
-
-**Buy / sell split limits** (`src/engine/aggressor.js`):
-- It needs the live Upstox WebSocket feed and covers only the time **since the feed connected** — start at 11:00 and 09:15–11:00 stays grey.
-- It is held in memory, so **restarting the server mid-session clears it**.
-- The feed is a snapshot stream, not every print: volume between two snapshots is booked to one side at the snapshot's LTP. It is a sound estimate of who was aggressive, not an exchange-grade footprint.
-
----
-
-## Background Alert Types
-
-> **Market hours only:** with live data, alerts are evaluated only while NSE is open (09:15–15:30 IST on trading days, holidays from `src/market/hours.js`). The dashboard keeps polling outside hours, but no alerts fire and no confirmation streaks build on stale pre-open, after-close or weekend data. `npm run demo` is exempt so the demo works at any hour. The Edge Report likewise scores only alerts raised in session.
-
-- **🎯 `IN_ZONE`:** Strong flow (`>= minAgree`) while price trades inside an aligned Order Block.
-- **⚡ `APPROACHING_OB`:** Strong flow (`>= minAgree`) within `obProximityPct` (`0.5%` default) of an active aligned Order Block.
-- **🟢/🔴 `NEW_STRONG_FLOW`:** Sustained Top-N flow across `confirmPolls` consecutive polls.
-- **⚠️ `FLOW_FLIP`:** Previously alerted symbol flips to strong opposing flow.
-- **⏰ `REMINDER_DUE`:** Re-evaluates scheduled reminder timers (`STILL HOLDS ✅`, `NOW IN OB ZONE 🎯`, or `FLIPPED ❌`).
-
----
-
-## Project Structure
-
-```text
-├── config.json                     # Default terminal rules
-├── data/                           # Sample fixture, instrument map & local SQLite DB (ignored)
-├── docs/ORDER_FLOW_RANKING.md      # Detailed ranking & scoring formulas
-├── scripts/                        # Example macOS launchd plist template
-├── src/
-│   ├── app/ & src/components/      # Next.js App Router views (OrderBlock & Settings)
-│   ├── client/                     # Modular frontend CSS/JS bundles
-│   ├── config/                     # .env & config.json loaders
-│   ├── engine/                     # Flow scoring, Order Block detection, ranking & signals
-│   ├── market/                     # NSE market hours & holiday schedule (IST)
-│   ├── server/                     # Express server, SSE stream & static HTML shells
-│   ├── service/                    # Polling loop & live/demo orchestration
-│   ├── store/                      # SQLite persistence (node:sqlite)
-│   ├── tredye/                     # Tredye order-flow API client
-│   └── upstox/                     # Upstox REST, OAuth, JWT & WebSocket V3 proto client
-└── test/engine.test.js             # Unit & integration test suite
+```sh
+node scripts/benchmark-dashboard.js balanced --check
+node scripts/benchmark-dashboard.js balanced --screenshots
 ```
 
----
+## Project directory structure
 
-## License
+| Path | Responsibility |
+| --- | --- |
+| [src/index.js](src/index.js), [config.json](config.json) | Server entry point and rule configuration |
+| [src/service](src/service), [src/upstox](src/upstox) | Polling, live feed, state and snapshot assembly |
+| [src/engine](src/engine), [src/store](src/store) | Scanner, scoring, levels, outcomes and SQLite |
+| [src/server](src/server) | Express routes, HTML pages and Groww resolver |
+| [src/client](src/client) | Flow rendering, controls, scanner and settings |
+| [src/app](src/app), [src/components](src/components) | Next.js routes and React components |
+| [public](public), [groww-tabs](groww-tabs) | Shared brand asset and optional Chrome extension |
+| [scripts](scripts), [test](test), [docs](docs) | Benchmarks, backtests, automation, tests and guides |
 
-[MIT](LICENSE)
+## Security and privacy
+
+- Keep the service on loopback. Local settings can change credentials. Avoid public exposure or shared machines without access controls.
+- Protect `.env`, browser sessions and `data/`. Settings can write secrets locally. Never commit credentials, exported data or private screenshots.
+- Back up the data directory with the service stopped. New installations use `data/trade-block-view.db`. Existing installations continue using their original database when the new file is absent.
+- The Groww lookup sends the selected symbol to Groww. Authentication and order entry stay in Groww. The application does not submit orders.
+
+## Disclaimer
+
+Trade Block View provides market information and analysis. Data may be delayed, estimated or incomplete. You are responsible for verifying quotes, making trading decisions and executing orders.
+
+## License and acknowledgements
+
+This project builds on [rohitprasad-code/tredye-noti](https://github.com/rohitprasad-code/tredye-noti). The inherited scoring and order-block code credits Tredye. The earlier README described an MIT license, but the inherited [LICENSE](LICENSE) and upstream license file were empty when checked. The license terms remain unconfirmed. Obtain clarification from the rights holders before redistribution.
+
+Upstox and Groww provide their respective external services. Dependencies and bundled fonts retain their own licenses and notices.
+
+## Maintainer
+
+**David Tembhare** maintains [trade-block-view](https://github.com/David-2610/trade-block-view).

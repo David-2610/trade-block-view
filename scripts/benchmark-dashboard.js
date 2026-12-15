@@ -4,14 +4,14 @@ const fs = require('node:fs'), path = require('node:path'), os = require('node:o
 const { spawn } = require('node:child_process');
 const { once } = require('node:events');
 const { gzipSync } = require('node:zlib');
-const { TredyeFlowService } = require('../src/service/flow-service');
+const { TradeBlockViewService } = require('../src/service/flow-service');
 const { createDashboardServer } = require('../src/server/server');
 const { getOrderBlockJsBundle } = require('../src/client/orderblock');
 const wait = ms => new Promise(r => setTimeout(r, ms));
 async function run() {
   const chrome = require('./capture-preview').findChrome();
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ob-bench-'));
-  const svc = new TredyeFlowService({ dryRun: true, dbPath: path.join(tmp, 'db'), envPath: path.join(tmp, 'none') });
+  const svc = new TradeBlockViewService({ dryRun: true, dbPath: path.join(tmp, 'db'), envPath: path.join(tmp, 'none') });
   svc.upstox.accessToken = '';
   svc.upstox.isConnected = () => false;
   const rows = svc.state.allRanked = Array.from({length:2627}, (_,i) => {
@@ -67,6 +67,21 @@ async function run() {
     for(let n=0;n<130 && !await evaluate('window.readyAt');n++) await wait(100);
     if(!await evaluate('window.readyAt')) throw Error(await evaluate(`JSON.stringify([location.href,window.err,document.body.innerText.slice(0,350),document.querySelectorAll('.tile').length])`));
     await wait(1100);
+    if (process.argv.includes('--screenshots')) {
+      for (const theme of ['dark', 'light']) {
+        await evaluate(`document.querySelector('[data-theme-set="${theme}"]').click()`);
+        if (theme === 'light') await evaluate("document.querySelector('#obFilters').click()");
+        await wait(900);
+        if (!await evaluate(`document.documentElement.dataset.theme === '${theme}' && document.querySelector('.rail-logo img').naturalWidth > 0`)) {
+          throw Error('Theme or logo failed to load');
+        }
+        const {data} = await call('Page.captureScreenshot', {
+          format:'jpeg', quality:91, clip:{x:0,y:0,width:1440,height:900,scale:2/3}
+        });
+        fs.writeFileSync(path.join(__dirname, '..', 'docs', 'preview-'+theme+'.jpg'), Buffer.from(data,'base64'));
+      }
+      return;
+    }
     const metrics=async()=>Object.fromEntries((await call('Performance.getMetrics')).metrics.map(m=>[m.name,m.value]));
     const idleStart=await metrics();
     await wait(1200);

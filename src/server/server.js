@@ -139,7 +139,7 @@ function createDashboardServer(appController) {
     res.json(appController.getPublicState());
   });
 
-  // 5-Stage Visual Funnel Live Snapshot (/api/ob/live/snapshot)
+  // Trade Block View Live Snapshot (/api/ob/live/snapshot)
   app.get(
     '/api/ob/live/snapshot',
     asyncHandler(async (req, res) => {
@@ -246,7 +246,7 @@ function createDashboardServer(appController) {
           `<p>Signed in as <strong>${escapeHtml(profile.user_name || profile.user_id || 'Upstox User')}</strong>.</p>` +
           `<p>Live quotes &amp; WebSocket V3 feed are now active on your local terminal.</p>` +
           `<div style="margin-top:20px;display:flex;gap:12px">` +
-            `<a href="/app/orderblock" style="padding:10px 16px;background:#19E58C;color:#04060A;font-weight:700;border-radius:8px;text-decoration:none">Open Order Block Terminal</a>` +
+            `<a href="/app/orderblock" style="padding:10px 16px;background:#19E58C;color:#04060A;font-weight:700;border-radius:8px;text-decoration:none">Open Trade Block View</a>` +
           `</div>` +
           `<script>setTimeout(function(){ window.location.href = '/app/orderblock'; }, 1600);</script>` +
         `</body>`
@@ -265,6 +265,9 @@ function createDashboardServer(appController) {
     res.set('Content-Type', 'text/css; charset=utf-8');
     res.set('Cache-Control', 'public, max-age=31536000, immutable');
     res.send(getFontsBundleCss());
+  });
+  app.get(['/trade-block-view.svg', '/favicon.ico'], (_req, res) => {
+    res.sendFile(path.resolve(__dirname, '../../public/trade-block-view.svg'));
   });
   app.use('/vendor/fonts', express.static(path.join(NODE_MODULES_DIR, '@fontsource'), vendorCacheOpts));
   app.get('/vendor/gsap.min.js', (_req, res) => {
@@ -300,7 +303,7 @@ function createDashboardServer(appController) {
     res.sendFile(path.resolve(__dirname, '../market/hours.js'));
   });
 
-  // Order Block Terminal & dedicated Settings page
+  // Trade Block View & dedicated Settings page
   app.get(['/', '/app', '/app/orderblock'], (_req, res) => {
     res.sendFile(path.join(PUBLIC_DIR, 'orderblock.html'));
   });

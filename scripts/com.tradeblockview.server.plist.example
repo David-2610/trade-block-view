@@ -3,18 +3,18 @@
 <plist version="1.0">
 <dict>
   <key>Label</key>
-  <string>com.tredye.alerts</string>
+  <string>com.tradeblockview.server</string>
 
-  <!-- same command as `npm start`, without the npm wrapper (replace /path/to/tredye-noti; `command -v node` gives the node path) -->
+  <!-- same command as `npm start`, without the npm wrapper (replace /path/to/trade-block-view; `command -v node` gives the node path) -->
   <key>ProgramArguments</key>
   <array>
     <string>/usr/local/bin/node</string>
     <string>--env-file-if-exists=.env</string>
-    <string>/path/to/tredye-noti/src/index.js</string>
+    <string>/path/to/trade-block-view/src/index.js</string>
   </array>
 
   <key>WorkingDirectory</key>
-  <string>/path/to/tredye-noti</string>
+  <string>/path/to/trade-block-view</string>
 
   <key>EnvironmentVariables</key>
   <dict>
@@ -32,8 +32,8 @@
   <integer>15</integer>
 
   <key>StandardOutPath</key>
-  <string>/path/to/tredye-noti/data/service.out.log</string>
+  <string>/path/to/trade-block-view/data/service.out.log</string>
   <key>StandardErrorPath</key>
-  <string>/path/to/tredye-noti/data/service.err.log</string>
+  <string>/path/to/trade-block-view/data/service.err.log</string>
 </dict>
 </plist>

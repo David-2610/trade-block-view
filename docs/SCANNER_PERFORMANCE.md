@@ -54,8 +54,8 @@ Chrome DevTools Protocol provides renderer task duration and JS heap. The task s
 
 ## Reproduction
 
-Run from the repository root with Node 22.5 or later and Chrome installed. Set CHROME_PATH if needed.
+Run from the repository root with Node 22.13 or later and Chrome installed. Set CHROME_PATH if needed.
 
 - `npm test` exercises the scanner, RVOL history, market data, circuits, Groww routing and existing analytics.
 - `node scripts/benchmark-dashboard.js balanced --check` runs the browser profile and validates stable-card updates, 5–50 lakh volume, ₹50–₹500 LTP, descending volume on both sides, empty state, reset and a mobile viewport. The fixture produces 1,132 matches and resets to 2,627.
-- Substitute `eco` or `high` for other modes. Omit `--check` for timing alone. For the original source, use the same benchmark script with the original src and config, the current browser discovery helper and the same installed dependencies. The original version ignores the new range arguments, so its range timing is not comparable.
+- Substitute `eco` or `high` for other modes. Omit `--check` for timing alone. For the original source, use the same benchmark script with the original src and config (alias the original service export as `TradeBlockViewService`), the current browser discovery helper and the same installed dependencies. The original version ignores the new range arguments, so its range timing is not comparable.

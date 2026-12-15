@@ -10,7 +10,7 @@ const { detectOrderBlocks, locateActionableOB } = require('../src/engine/orderbl
 const { SignalEngine } = require('../src/engine/signals');
 const { FlowStore } = require('../src/store/db');
 const { UpstoxClient, normalizeBearerToken, decodeJwtClaims } = require('../src/upstox/client');
-const { TredyeFlowService, buildOrderBlockRealData, compareOrderBlockCandidates, computeSetupScore } = require('../src/index');
+const { TradeBlockViewService, buildOrderBlockRealData, compareOrderBlockCandidates, computeSetupScore } = require('../src/index');
 const { createDashboardServer } = require('../src/server/server');
 
 function buildTestCandles(obBot, obTop, finalLtp, bull = true, baseTimeSec = 1762403100) {
@@ -367,7 +367,7 @@ test('computeSetupScore and SETUP_SCORE sort reward aligned OB proximity + stron
 });
 
 test('UpstoxClient.loadCachedInstruments invalidates v1/v2 caches and preserves v3 with futures', () => {
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tredye-upstox-cache-'));
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'trade-block-view-upstox-cache-'));
   try {
     const cacheFile = path.join(tmpDir, 'instruments.json');
     const client = new UpstoxClient({});
@@ -419,8 +419,8 @@ test('UpstoxClient.loadCachedInstruments invalidates v1/v2 caches and preserves 
 });
 
 test('getOrderBlockFunnelSnapshot includes Upstox exchangeToken (et) and isin on formatted stocks', async () => {
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tredye-ob-et-'));
-  const svc = new TredyeFlowService({ dryRun: true, dbPath: path.join(tmpDir, 'flow.db'), envPath: path.join(tmpDir, 'none.env') });
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'trade-block-view-ob-et-'));
+  const svc = new TradeBlockViewService({ dryRun: true, dbPath: path.join(tmpDir, 'flow.db'), envPath: path.join(tmpDir, 'none.env') });
   try {
     // Prevent network fetches during offline unit test while injecting known instrument metadata
     svc.upstox.accessToken = '';
@@ -543,8 +543,8 @@ test('computeSetupScore rewards RETESTED_HELD OBs and excludes opposing-flow cre
 });
 
 test('getOrderBlockFunnelSnapshot keeps directional flowAgree and uncorrupted crash % moves', async () => {
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tredye-sort-snap-'));
-  const svc = new TredyeFlowService({ dryRun: true, dbPath: path.join(tmpDir, 'flow.db'), envPath: path.join(tmpDir, 'none.env') });
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'trade-block-view-sort-snap-'));
+  const svc = new TradeBlockViewService({ dryRun: true, dbPath: path.join(tmpDir, 'flow.db'), envPath: path.join(tmpDir, 'none.env') });
   try {
     svc.upstox.accessToken = '';
     svc.state.allRanked = [
@@ -624,7 +624,7 @@ test('getOrderBlockFunnelSnapshot keeps directional flowAgree and uncorrupted cr
 
 test('Upstox-only runPollCycle loads NSE cash equities (excluding ETFs) and clears to NO DATA on API failure', async () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'upstox-only-poll-'));
-  const svc = new TredyeFlowService({
+  const svc = new TradeBlockViewService({
     dryRun: true,
     dbPath: path.join(tmpDir, 'flow.db'),
     envPath: path.join(tmpDir, 'none.env'),
@@ -1443,7 +1443,7 @@ test('POST /api/upstox/token verifies and saves 1-Year Analytics Token into isol
       };
     };
 
-    svc = new TredyeFlowService({
+    svc = new TradeBlockViewService({
       dryRun: true,
       dbPath: path.join(tmpDir, 'flow.sqlite'),
       envPath,
@@ -2317,7 +2317,7 @@ test('NSE market status countdown and Settings Play/Pause FX controls work accur
 
 test('circuit prices isolate both sides and release movers below the limit', async () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ob-movers-'));
-  const svc = new TredyeFlowService({ dryRun: true, dbPath: path.join(tmp, 'flow.db'), envPath: path.join(tmp, 'none.env') });
+  const svc = new TradeBlockViewService({ dryRun: true, dbPath: path.join(tmp, 'flow.db'), envPath: path.join(tmp, 'none.env') });
   try {
     svc.upstox.accessToken = '';
     const rows = svc.state.allRanked = [
@@ -2476,7 +2476,7 @@ test('RVOL uses earlier same-slot sessions only and never invents a baseline', (
 });
 
 test('scanner reranks after sector, side and liquidity filters across the full universe', async () => {
-  const svc = new TredyeFlowService({ dryRun:true, dbPath:':memory:' });
+  const svc = new TradeBlockViewService({ dryRun:true, dbPath:':memory:' });
   svc.upstox.isConnected = () => false;
   try {
     svc.state.allRanked = Array.from({ length:2627 },(_,i)=>({

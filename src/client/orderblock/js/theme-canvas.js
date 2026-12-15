@@ -1,4 +1,4 @@
-/* OrderBlock · light theme. The terminal follows the app's sun / moon toggle: the parent page posts
+/* Trade Block View · light theme. The terminal follows the app's sun / moon toggle: the parent page posts
    {t:'ob-theme'} on every change. Dark until the member picks a theme; "System" follows the device. The dark
    design draws on canvases with dark-theme colours; in light mode those colours are remapped as they
    are set (fill / stroke / shadow / gradient stops), and additive glow blending becomes multiply. */

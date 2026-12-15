@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "Order Block — Groww background tabs",
+  "name": "Trade Block View by David — Groww background tabs",
   "version": "1.0.0",
-  "description": "Open verified Groww terminals in inactive tabs from the local Order Block dashboard.",
+  "description": "Open verified Groww terminals in inactive tabs from the local Trade Block View dashboard.",
   "background": { "service_worker": "worker.js" },
   "content_scripts": [{
     "matches": ["http://localhost/*", "http://127.0.0.1/*"],

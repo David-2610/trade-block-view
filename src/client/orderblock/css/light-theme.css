@@ -1,4 +1,4 @@
-/* ================= OrderBlock · light theme for the Order Block terminal =================
+/* ================= Trade Block View · light theme =================
    Injected before </head> of web/terminal/terminal.html by tools/patch_terminal.py.
    02.html (the dark design) is untouched: every rule here applies only under
    html[data-theme=light], which the script below sets from the app's sun / moon toggle.

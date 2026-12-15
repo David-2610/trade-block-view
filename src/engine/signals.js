@@ -210,7 +210,7 @@ class SignalEngine {
         const title = `${flow.side === 'BULL' ? '🟢' : '🔴'} ${sym} — Top ${flow.side} Flow #${flow.rank} (${flow.agree}/${flow.n})`;
         const message =
           `${sym} (${fmtPrice(stock.ltp)}, ${stock.chg_pct >= 0 ? '+' : ''}${Number(stock.chg_pct || 0).toFixed(2)}%) has held strong ${flow.side} flow (${flow.agree}/${flow.n} signals, strength ${flow.strengthScore}/100, Buy ${fmtBuy(stock.buy_pct)}%, CVD ${flow.rupeeFlowCr >= 0 ? '+' : ''}${flow.rupeeFlowCr.toFixed(2)} Cr). ` +
-          `${obSnippet}. Review on Tredye.`;
+          `${obSnippet}. Review on Trade Block View.`;
 
         alerts.push({
           symbol: sym,
@@ -319,7 +319,7 @@ class SignalEngine {
           priority: 'HIGH',
           side: rem.expectedSide || 'FLAT',
           action: 'REMINDER',
-          title: `⏰ Reminder: ${sym} — Check Tredye Order Flow`,
+          title: `⏰ Reminder: ${sym} — Check Trade Block View Order Flow`,
           message: `Scheduled reminder for ${sym}${rem.note ? ` (${rem.note})` : ''}. Open dashboard to inspect latest candles.`,
           ltp: null,
           chgPct: null,
@@ -390,9 +390,9 @@ class SignalEngine {
    *  1) SELL_WATCH ("Take a Step Back / Sell Reminder"):
    *     Alerts when a held/tracked stock hits a Bearish Order Block (Supply Zone),
    *     or flow flips/weakens to BEAR, or user's target/stop price is reached.
-   *  2) BUY_WATCH ("Tredye Buy at Right Time Reminder"):
+   *  2) BUY_WATCH ("Trade Block View Buy at Right Time Reminder"):
    *     After stepping back (or watching a stock to buy), alerts when price pulls back
-   *     into/near a Bullish Order Block (Demand Zone) with Tredye BULL flow confirmation.
+   *     into/near a Bullish Order Block (Demand Zone) with Trade Block View BULL flow confirmation.
    */
   evaluateTrackerPositions(trackerItems = [], cycleData, config = {}, nowMs = Date.now()) {
     const { bySymbol = {}, stocksBySymbol = new Map(), obBySymbol = new Map() } = cycleData;
@@ -415,7 +415,7 @@ class SignalEngine {
           verdictCode: 'NO_DATA',
           verdictTone: 'neutral',
           verdictTitle: 'Waiting for symbol feed…',
-          verdictReason: `${sym} not found in current snapshot. Check symbol spelling or sync Tredye.`,
+          verdictReason: `${sym} not found in current snapshot. Check symbol spelling or sync Trade Block View.`,
         });
         continue;
       }
@@ -471,7 +471,7 @@ class SignalEngine {
           if (hitUserTarget) reasons.push(`Target ${fmtPrice(item.targetPrice)} reached`);
           if (hitUserStop) reasons.push(`Stop floor ${fmtPrice(item.stopPrice)} breached`);
           if (inBearOB) reasons.push(`Trading INSIDE Bearish Supply OB ${bearZoneStr} (${bearOB.str}×)`);
-          if (flowTurnedBear) reasons.push(`Tredye Flow is ${flow.agree}/${flow.n} BEAR (Sell ${fmtBuy(stock.buy_pct, true)}%, CVD ${flow.rupeeFlowCr >= 0 ? '+' : ''}${flow.rupeeFlowCr.toFixed(1)} Cr)`);
+          if (flowTurnedBear) reasons.push(`Trade Block View Flow is ${flow.agree}/${flow.n} BEAR (Sell ${fmtBuy(stock.buy_pct, true)}%, CVD ${flow.rupeeFlowCr >= 0 ? '+' : ''}${flow.rupeeFlowCr.toFixed(1)} Cr)`);
 
           verdictTitle = '🛑 STEP BACK / SELL REMINDER';
           verdictReason = reasons.join(' · ') + `. Take a step back, review exit, then switch to "Buy at Right Time" to wait for Bullish OB ${bullZoneStr}.`;
@@ -524,7 +524,7 @@ class SignalEngine {
             ? `${bullOB.status === 'IN_ZONE' ? 'INSIDE' : `${bullOB.distPct.toFixed(2)}% above`} Bullish OB ${bullZoneStr} (${bullOB.str}×)`
             : `at target buy level ${fmtPrice(item.targetPrice)}`;
 
-          verdictTitle = '🎯 BUY AT RIGHT TIME — TREDYE OB + FLOW ALIGNED';
+          verdictTitle = '🎯 BUY AT RIGHT TIME — TRADE BLOCK VIEW OB + FLOW ALIGNED';
           verdictReason =
             `${sym} is ${zoneDetail} with ${flow.agree}/${flow.n} ${flow.side} flow (Buy ${fmtBuy(stock.buy_pct)}%, CVD ${flow.rupeeFlowCr >= 0 ? '+' : ''}${flow.rupeeFlowCr.toFixed(1)} Cr). ` +
             `Ref Invalidation: ${bullOB ? fmtPrice(bullOB.bot * 0.998) : fmtPrice(kl.s1)} · Target: ${bearZoneStr}.`;

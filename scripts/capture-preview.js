@@ -129,7 +129,7 @@ async function devtools(port) {
 }
 
 async function capture(opts) {
-  const slides = fs.mkdtempSync(path.join(os.tmpdir(), 'tredye-preview-'));
+  const slides = fs.mkdtempSync(path.join(os.tmpdir(), 'trade-block-view-preview-'));
   const profile = path.join(slides, 'profile');
   const port = 9300 + Math.floor(Math.random() * 600);
   const chrome = spawn(findChrome(), [

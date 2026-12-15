@@ -1,4 +1,4 @@
-/* Shared OrderBlock Obsidian & Crisp Light Theme + Left Rail Shell
+/* Shared Trade Block View Obsidian & Crisp Light Theme + Left Rail Shell
    Applies the exact palette, glass surfaces, typography, and left navigation rail
    of /app/orderblock across / (Alert Desk) and /app/journal (My Journey). */
 
@@ -182,23 +182,9 @@ body.rail-expanded .ob-side-rail .rail-logo {
   gap: 10px;
   padding: 0 8px;
 }
-.ob-side-rail .logo-bars {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 3px;
-  width: 18px;
-  flex: none;
-}
-.ob-side-rail .logo-bars i {
-  display: block;
-  height: 2.5px;
-  border-radius: 2px;
-}
-.ob-side-rail .logo-bars .b1 { width: 17px; background: #19E58C; box-shadow: 0 0 6px rgba(25, 229, 140, 0.7); }
-.ob-side-rail .logo-bars .b2 { width: 12px; background: #EEF3FA; }
-.ob-side-rail .logo-bars .b3 { width: 17px; background: #FF3B5C; box-shadow: 0 0 6px rgba(255, 59, 92, 0.7); }
 .ob-side-rail .rail-brand-lbl {
+  line-height: 1.05;
+  white-space: nowrap;
   font-weight: 700;
   font-size: 13px;
   letter-spacing: 0.03em;
@@ -380,7 +366,6 @@ body.rail-expanded .ob-side-rail .rail-theme-pill {
   border-right-color: #DCE2EB;
 }
 :root[data-theme="light"] .ob-side-rail .rail-logo { color: #0B1220; }
-:root[data-theme="light"] .ob-side-rail .logo-bars .b2 { background: #0B1220; }
 :root[data-theme="light"] .ob-side-rail .rail-collapse,
 :root[data-theme="light"] .ob-side-rail .rail-item {
   border-color: #CBD5E1;

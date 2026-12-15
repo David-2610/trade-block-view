@@ -19,7 +19,7 @@ export default function OrderBlockTerminal() {
       <OrderBlockTopBar />
 
       <div id="atmo" aria-hidden="true" />
-      <div id="stage" aria-label="OBF order-block flow dashboard">
+      <div id="stage" aria-label="Trade Block View by David">
         <div className="L" id="lyBase" />
         <div className="L" id="lyLight" />
         <div className="L" id="lyHalves" />

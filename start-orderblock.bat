@@ -15,15 +15,15 @@ set "HEALTH_URL=http://127.0.0.1:%PORT%/api/state"
 
 where node >nul 2>nul
 if errorlevel 1 (
-  echo [ERROR] Node.js was not found in PATH. Install Node.js ^>= 22.5 and try again.
+  echo [ERROR] Node.js was not found in PATH. Install Node.js ^>= 22.13 and try again.
   pause
   exit /b 1
 )
 
 powershell -NoProfile -Command "try { $r = Invoke-WebRequest -UseBasicParsing -Uri '%HEALTH_URL%' -TimeoutSec 2; if ($r.StatusCode -eq 200) { exit 0 } else { exit 1 } } catch { exit 1 }" >nul 2>nul
 if errorlevel 1 (
-  echo Starting Order Block server on port %PORT%...
-  start "Tredye Order Block Server" /D "%~dp0" cmd /k node --env-file-if-exists=.env src/index.js
+  echo Starting Trade Block View on port %PORT%...
+  start "Trade Block View by David" /D "%~dp0" cmd /k node --env-file-if-exists=.env src/index.js
 
   set /a TRIES=0
   :wait_loop

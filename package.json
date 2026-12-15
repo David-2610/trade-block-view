@@ -1,10 +1,10 @@
 {
-  "name": "tredye-flow-alerts",
+  "name": "trade-block-view",
   "version": "1.0.0",
-  "description": "Order-flow & order-block terminal powered by Upstox APIs. Never places trades.",
+  "description": "Trade Block View by David — Explore NSE market breadth, intraday movers, liquidity and order blocks with live Upstox data.",
   "private": true,
   "engines": {
-    "node": ">=22.5"
+    "node": ">=22.13"
   },
   "scripts": {
     "start": "node --env-file-if-exists=.env src/index.js",
@@ -24,11 +24,19 @@
     "compression": "^1.8.2",
     "express": "^5.3.0",
     "gsap": "^3.15.1",
-    "lucide": "^1.72.0",
     "next": "^16.4.6",
     "protobufjs": "^8.8.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "ws": "^8.22.2"
+  },
+  "maintainers": [
+    {
+      "name": "David Tembhare"
+    }
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/David-2610/trade-block-view.git"
   }
 }

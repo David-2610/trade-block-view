@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40">
+  <title>Trade Block View by David</title>
+  <rect width="40" height="40" rx="9" fill="#0B1220"/>
+  <path fill="#19E58C" d="M6 8h28v6H23v18h-6V14H6z"/>
+  <path fill="#FF3B5C" d="M6 18h7v10H6z"/>
+  <path fill="#EEF3FA" d="M27 18h7v6h-7z"/>
+</svg>

@@ -1,6 +1,6 @@
 # Order Flow & Setup Score — Concepts, Ranking Logic, and Formulas
 
-This document explains **what each indicator means**, **why traders care**, **how stocks are ranked** across the Order Block Terminal (`/app/orderblock`) and Alert Desk (`/`), and the **exact formulas** implemented in the codebase.
+Trade Block View uses the following indicators for flow and setup scores. See [scanner and performance](SCANNER_PERFORMANCE.md) for filter rules, market breadth and data freshness.
 
 ---
 
@@ -32,7 +32,7 @@ This document explains **what each indicator means**, **why traders care**, **ho
 
 ### Buy% & Order-Book Imbalance (`imb`)
 - **What it is:**
-  - **`Buy%`:** Share of **traded** volume where the buyer was the aggressor (`> 50%` favors buyers; `< 50%` favors sellers). Comes from Tredye, or — in `UPSTOX_LIVE` mode, once at least 20 tick updates have been classified — from `src/engine/aggressor.js`, which classifies each WebSocket volume increment by the prevailing quote (at/above prior ask = buy, at/below prior bid = sell, else vs mid) with a tick-rule fallback. It is **never** derived from resting book totals: `tbq / (tbq + tsq)` is the same information as `imb` and would count the order book twice. That ratio is still exposed as `bookBuyPct` for display only; `buyPctSource` says where `buyPct` came from.
+  - **`Buy%`:** Share of **traded** volume where the buyer was the aggressor (`> 50%` favors buyers; `< 50%` favors sellers). The live estimate comes from `src/engine/aggressor.js`, which classifies each WebSocket volume increment by the prevailing quote (at/above prior ask = buy, at/below prior bid = sell, else vs mid) with a tick-rule fallback. It is **never** derived from resting book totals: `tbq / (tbq + tsq)` is the same information as `imb` and would count the order book twice. That ratio is still exposed as `bookBuyPct` for display only; `buyPctSource` says where `buyPct` came from.
   - **Order-Book Imbalance (`imb`):** Net percentage skew between total buy quantity (`tbq`) and total sell quantity (`tsq`) in the order book:
     ```text
     imb = ((tbq - tsq) / (tbq + tsq)) * 100
@@ -78,31 +78,14 @@ Every stock is evaluated on up to 5 directional checks (`evaluateConfluence`):
 
 ---
 
-### Step 2: Three Sort Modes in `/app/orderblock` (`src/index.js`)
+### How the dashboard fills the ranking layers
 
-- **Max Gains (default)** — *"Which stocks moved the most in `%` today?"*
-  - **How it ranks:** Purely by `|chgPct|` descending (uses `strengthScore` and directional flow only for exact ties).
-- **Setup Score** — *"Which stocks are the best overall setups right now?"*
-  - **How it ranks:** Combines all three things you look at before taking a trade:
-    1. **Order flow quality** (most weight — 60%)
-    2. **Price momentum** (how strong today's move is — 20%)
-    3. **Order Block proximity** (bonus points if price is inside or close to a valid Buy/Sell Order Block zone — 20%)
-- **Strongest Flow** — *"Which stocks have the cleanest institutional order flow?"*
-  - **How it ranks:** Puts `5/5` confluence stocks first, then ranks by `strengthScore`, even if the `%` move is still small.
+The scanner applies active ranges and sector criteria before ranking. The dashboard keeps upper and lower circuits outside the active cards. Each side has up to 28 unique contenders. The detail panels can repeat leaders.
 
-| Sort Mode | Question It Answers | Ranking Order & Tie-Breakers | Ring Badge Value |
-| :--- | :--- | :--- | :--- |
-| **`Max Gains`** *(default, `MAX_GAINS`)* | *"Which stocks moved the most in `%` today?"* | 1. `|chgPct|` (desc)<br>2. `strengthScore` (desc)<br>3. Directional `rupeeFlowCr` (desc) | `strengthScore` (`0–100`) |
-| **`Setup Score`** (`SETUP_SCORE`) | *"Which stocks have the best complete trade setups right now?"* | 1. `setupScore` (desc)<br>2. `agree` count (desc)<br>3. `strengthScore` (desc)<br>4. Directional `rupeeFlowCr` (desc)<br>5. `|chgPct|` (desc) | `setupScore` (`0–100`) |
-| **`Strongest Flow`** (`FLOW_SCORE`) | *"Which stocks have the cleanest institutional order flow?"* | 1. `agree` count (desc)<br>2. `strengthScore` (desc)<br>3. Directional `rupeeFlowCr` (desc)<br>4. `|chgPct|` (desc) | `strengthScore` (`0–100`) |
-
-> **Alert Desk (`/`):** The main Alert Desk ranks `topBull` and `topBear` using the same rule as **`Strongest Flow`**: `agree` desc -> `strengthScore` desc -> directional `%` change desc.
-
-### Card Placement in `/app/orderblock` (`src/server/public/orderblock.html`)
-- **Top 3 Hero Cards (Right column):** Top 3 ranked stocks per side, capped at **max 2 stocks per sector** (`pickSide()`).
-- **Mosaic Columns (Middle grid):** Ranks #4+ fill the columns next to the hero cards.
-
----
+- **Top Movers · Volume & Flow** preserves the three largest percentage moves on each side. When a side has over 20 candidates, the next 17 places favor activity using absolute percentage change multiplied by `1 + 0.35 × ln(1 + turnover in Cr) + 0.15 × ln(1 + aligned flow in Cr)`. The selected group retains percentage order, followed by the remaining names. See [movers.js](../src/engine/movers.js).
+- **Setup Score** combines strength, momentum and aligned block proximity.
+- **Strongest Flow** sorts first by agreeing checks and then by strength.
+- **Scanner sorts** include percentage, volume, traded value, RVOL, absolute price movement and price. See [scanner.js](../src/engine/scanner.js).
 
 ## 3. Exact Scoring Formulas
 
@@ -147,7 +130,7 @@ strengthScore = confluencePts + buyDominancePts + cvdPts + depthPts + vwapPts
 
 ---
 
-### B. Setup Score (`0–100`, `computeSetupScore` in `src/index.js`)
+### B. Setup Score (`0–100`, `computeSetupScore` in `src/engine/orderblock-ranking.js`)
 
 Combines **60% Flow Strength**, **20% Price Momentum**, and **20% Aligned Order Block Proximity**:
 
@@ -177,7 +160,7 @@ setupScore = round1(flowPts + momPts + obPts)
 
 ## 4. Measuring Whether It Works — Edge Report (`/app/edge`)
 
-Every alert fired on **live** data (Tredye or Upstox; demo replays are excluded) gets an outcome row in `alert_outcomes`, advanced on each poll by `src/engine/outcomes.js`:
+Every alert fired on **live** data from Upstox gets an outcome row in `alert_outcomes`, advanced on each poll by `src/engine/outcomes.js`:
 
 | Field | Meaning (all % are directional: positive = moved the way the alert pointed) |
 | :--- | :--- |
@@ -193,9 +176,9 @@ Every alert fired on **live** data (Tredye or Upstox; demo replays are excluded)
 ## 5. Source Files
 - Flow confluence & Strength Score: `src/engine/flow.js`
 - Order Block detection & proximity: `src/engine/orderblocks.js`
-- Setup Score, sort comparators & snapshot API: `src/index.js`
+- Setup score and sort comparators: `src/engine/orderblock-ranking.js`
 - Snapshot route (`/api/ob/live/snapshot`): `src/server/server.js`
-- Order Block Terminal UI: `src/server/public/orderblock.html`
+- Trade Block View UI: `src/server/public/orderblock.html`
 - Trade-side Buy% classifier: `src/engine/aggressor.js`
 - Alert outcomes & edge report: `src/engine/outcomes.js`, `src/server/public/edge.html`
 - Unit tests: `test/engine.test.js`, `test/fixes.test.js`

@@ -145,19 +145,19 @@ test('a failed fetch leaves the cache for the offline fallback; an unreadable ca
 });
 
 test('the refresh log says why a run failed instead of echoing the command line', () => {
-  const { TredyeFlowService } = require('../src/service/flow-service');
+  const { TradeBlockViewService } = require('../src/service/flow-service');
   const cmd = new Error('Command failed: node scripts/backtest-ob.js --days 90 --trend x --quiet\n');
   assert.strictEqual(
-    TredyeFlowService.ruleTrendFailure(Object.assign(cmd, { killed: true, signal: 'SIGTERM', code: null }), '\nRELIANCE: socket hang up', 15 * 60000),
+    TradeBlockViewService.ruleTrendFailure(Object.assign(cmd, { killed: true, signal: 'SIGTERM', code: null }), '\nRELIANCE: socket hang up', 15 * 60000),
     'refresh failed (timed out after 15 min): RELIANCE: socket hang up'
   );
   const exit = Object.assign(new Error('Command failed: node scripts/backtest-ob.js'), { killed: false, code: 1 });
   assert.strictEqual(
-    TredyeFlowService.ruleTrendFailure(exit, '\n40/218 symbols could not be refreshed (first: A: x); nothing written\n', 15 * 60000),
+    TradeBlockViewService.ruleTrendFailure(exit, '\n40/218 symbols could not be refreshed (first: A: x); nothing written\n', 15 * 60000),
     'refresh failed (exit 1): 40/218 symbols could not be refreshed (first: A: x); nothing written'
   );
-  assert.strictEqual(TredyeFlowService.ruleTrendFailure(exit, '', 15 * 60000), 'refresh failed (exit 1): Command failed: node scripts/backtest-ob.js');
-  assert.strictEqual(TredyeFlowService.lastLine('\n\n'), '');
+  assert.strictEqual(TradeBlockViewService.ruleTrendFailure(exit, '', 15 * 60000), 'refresh failed (exit 1): Command failed: node scripts/backtest-ob.js');
+  assert.strictEqual(TradeBlockViewService.lastLine('\n\n'), '');
 });
 
 test('the Upstox request timeout is opt-in, and a body cut off by it is an error, not an empty answer', async t => {

@@ -16,12 +16,12 @@ export default function SettingsView() {
       <main className="settings-main">
         <header className="settings-header">
           <div className="settings-title-wrap">
-            <h1>Settings</h1>
+            <h1>Settings · Trade Block View by David</h1>
             <span id="settingsMarketPill" className="market-status-pill" role="status" aria-live="off" title="NSE session status (IST)">
               NSE Closed · opens —
             </span>
           </div>
-          <a href="/app/orderblock" className="btn-ui">← Back to Order Block</a>
+          <a href="/app/orderblock" className="btn-ui">← Back to dashboard</a>
         </header>
 
         <section className="card-section" id="upstoxSection" aria-labelledby="upstoxHeading">
@@ -207,7 +207,7 @@ export default function SettingsView() {
             </select>
           </label>
           <p id="fxHelpText" className="help-text">
-            Control continuous background particles, spine comet, sweep light, tile shimmer, and glow pulses on the Order Block terminal. Live quotes and the hover inspector always stay active.
+            Control continuous background particles, spine comet, sweep light, tile shimmer, and glow pulses on Trade Block View. Live quotes and the hover inspector always stay active.
           </p>
 
           <div className="btn-row">

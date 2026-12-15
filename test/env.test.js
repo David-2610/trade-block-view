@@ -6,8 +6,36 @@ const os = require('node:os');
 const path = require('node:path');
 const { saveDotEnvKeyValues, assertEnvUpdatesSafe } = require('../src/config/env');
 
+test('default store uses the new name and preserves existing database history', () => {
+  const { FlowStore } = require('../src/store/db');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'tbv-store-'));
+  const original = process.cwd();
+  try {
+    process.chdir(root);
+    const current = path.join('data', 'trade-block-view.db');
+    const legacy = path.join('data', 'tredye-alerts.db');
+    const first = new FlowStore();
+    try {
+      first.db.exec('CREATE TABLE history_marker (id INTEGER)');
+    } finally {
+      first.close();
+    }
+    fs.renameSync(current, legacy);
+    const reopened = new FlowStore();
+    try {
+      assert.ok(reopened.db.prepare("SELECT name FROM sqlite_master WHERE name='history_marker'").get());
+      assert.ok(!fs.existsSync(current));
+    } finally {
+      reopened.close();
+    }
+  } finally {
+    process.chdir(original);
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 const tmpEnv = (content = '') => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tredye-env-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'trade-block-view-env-'));
   const file = path.join(dir, '.env');
   if (content) fs.writeFileSync(file, content);
   return file;
@@ -34,12 +62,12 @@ test('a value with a line break is refused before anything is written', () => {
 
 test('process.env is not touched when the update is refused', () => {
   const file = tmpEnv();
-  delete process.env.TREDYE_ENV_TEST_KEY;
+  delete process.env.TBV_ENV_TEST_KEY;
   assert.throws(
-    () => saveDotEnvKeyValues({ TREDYE_ENV_TEST_KEY: 'ok', TREDYE_ENV_TEST_BAD: 'x\ny' }, file),
-    /TREDYE_ENV_TEST_BAD must be a single line/
+    () => saveDotEnvKeyValues({ TBV_ENV_TEST_KEY: 'ok', TBV_ENV_TEST_BAD: 'x\ny' }, file),
+    /TBV_ENV_TEST_BAD must be a single line/
   );
-  assert.strictEqual(process.env.TREDYE_ENV_TEST_KEY, undefined);
+  assert.strictEqual(process.env.TBV_ENV_TEST_KEY, undefined);
   assert.strictEqual(fs.existsSync(file), false);
 });
 
@@ -62,12 +90,12 @@ test('values are written exactly, including $ patterns, and other lines are kept
 });
 
 test('POST /api/upstox/config with a line break in a field answers 400 and leaves .env alone', async () => {
-  const { TredyeFlowService } = require('../src/service/flow-service');
+  const { TradeBlockViewService } = require('../src/service/flow-service');
   const { createDashboardServer } = require('../src/server/server');
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tredye-env-srv-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'trade-block-view-env-srv-'));
   const envPath = path.join(dir, '.env');
   fs.writeFileSync(envPath, 'UPSTOX_API_KEY=demo-key-1234\n');
-  const svc = new TredyeFlowService({
+  const svc = new TradeBlockViewService({
     dryRun: true,
     dbPath: path.join(dir, 'flow.sqlite'),
     envPath,

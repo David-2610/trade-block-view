@@ -310,7 +310,7 @@ class UpstoxClient {
     };
   }
 
-  getAuthUrl(state = 'tredye_upstox') {
+  getAuthUrl(state = 'tbv_upstox') {
     if (!this.apiKey || !this.redirectUri) {
       throw new Error('Upstox API Key and Redirect URI must be configured first');
     }
@@ -950,7 +950,7 @@ class UpstoxClient {
         for (let i = 0; i < this.wsWantedKeys.length; i += 100) {
           const batch = this.wsWantedKeys.slice(i, i + 100);
           const payload = JSON.stringify({
-            guid: `tredye-${Date.now()}-${i}`,
+            guid: `trade-block-view-${Date.now()}-${i}`,
             method: 'sub',
             data: {
               mode: 'full',

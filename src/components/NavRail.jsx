@@ -4,13 +4,9 @@ export default function NavRail({ active = 'orderblock' }) {
   return (
     <aside className="ob-side-rail" id="obSideRail" aria-label="Primary Navigation">
       <div className="rail-top">
-        <a href="/app/orderblock" className="rail-logo" title="Order Block">
-          <span className="logo-bars" aria-hidden="true">
-            <i className="b1" />
-            <i className="b2" />
-            <i className="b3" />
-          </span>
-          <span className="rail-lbl rail-brand-lbl">Terminal</span>
+        <a href="/app/orderblock" className="rail-logo" title="Trade Block View by David" aria-label="Trade Block View by David">
+          <img src="/trade-block-view.svg" width="26" height="26" alt="" />
+          <span className="rail-lbl rail-brand-lbl">Trade Block View<br /><small>by David</small></span>
         </a>
         <button
           type="button"
@@ -25,11 +21,11 @@ export default function NavRail({ active = 'orderblock' }) {
         <a
           href="/app/orderblock"
           className={`rail-item${active === 'orderblock' ? ' active' : ''}`}
-          title="Order Block Terminal (/app/orderblock)"
-          data-tip="Order Block"
+          title="Trade Block View by David"
+          data-tip="Dashboard"
         >
           <span className="rail-ic">⟁</span>
-          <span className="rail-lbl">Order Block</span>
+          <span className="rail-lbl">Dashboard</span>
         </a>
       </div>
       <div className="rail-bottom">

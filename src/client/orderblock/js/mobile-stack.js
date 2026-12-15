@@ -75,7 +75,7 @@ function phInit() {
   if (PH.inited) return;
   PH.inited = true;
   const root = PH.root = $('#stack'); root.innerHTML = '';
-  root.setAttribute('aria-label', 'Order Block terminal');
+  root.setAttribute('aria-label', 'Trade Block View');
   const nav = PH.nav = el('nav', 'phnav', root); nav.id = 'phNav'; nav.setAttribute('aria-label', 'Stations');
   nav.innerHTML = `<div class="phnavin">
     <button class="phn" data-act="nav" data-to="market" aria-label="Market"><span class="c">MARKET</span><span class="bd"><i class="b"></i><i class="r"></i></span></button>

@@ -6,7 +6,10 @@ const { DatabaseSync } = require('node:sqlite');
 
 class FlowStore {
   constructor(dbPath) {
-    const resolved = dbPath || path.join(process.cwd(), 'data', 'tredye-alerts.db');
+    const current = path.resolve('data', 'trade-block-view.db');
+    // Keep existing installations on their original store, including SQLite sidecars.
+    const legacy = path.resolve('data', 'tredye-alerts.db');
+    const resolved = dbPath || (fs.existsSync(current) || !fs.existsSync(legacy) ? current : legacy);
     if (resolved !== ':memory:') {
       fs.mkdirSync(path.dirname(resolved), { recursive: true });
     }

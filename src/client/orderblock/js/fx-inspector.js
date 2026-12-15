@@ -618,7 +618,7 @@ function hideInspector() {
   if (window.gsap && typeof gsap.killTweensOf === 'function') gsap.killTweensOf(i);
   if (i.style) i.style.opacity = '';
 }
-// the Tredye order-flow feed's date ("10 Nov") when it is not today, else null
+// the order-flow feed's date ("10 Nov") when it is not today, else null
 function obFlowStaleDay() {
   const a = obMeta().flowAsof;
   if (!a) return null;
@@ -639,7 +639,7 @@ function inspectorHTML(s) {
   else if (s.event) rows += `<div class="row"><span class="k">move</span><span style="color:var(--amber)">⊘ −10% EVENT</span></div>`;
   rows += `<div class="g2"><div class="row"><span class="k">rank</span><span>p${(s.p * 100).toFixed(1)} · ${rank}</span></div>`;
   if (L) rows += `<div class="row"><span class="k">conv</span><span>${s.conv} <span class="pp">${s.pips.map(x => x ? '●' : '○').join('')}</span></span></div>`;
-  // rupee flow and the flow signals come from the Tredye feed: when that feed is not from today they
+  // rupee flow and the flow signals come from the order-flow feed: when that feed is not from today they
   // are shown greyed with its date, never as if live. A modelled value is never a number.
   const sortKey = obMeta().filter?.sort;
   if (s.metric != null && ['RVOL','VOLUME_DESC','VOLUME_ASC','VALUE'].includes(sortKey)) {

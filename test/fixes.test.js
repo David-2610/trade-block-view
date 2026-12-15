@@ -21,7 +21,7 @@ const { getDirectionalFlowMetrics } = require('../src/engine/orderblock-ranking'
 const { AggressorTracker } = require('../src/engine/aggressor');
 const { createOutcomeSeed, advanceOutcome, buildEdgeReport } = require('../src/engine/outcomes');
 const { FlowStore } = require('../src/store/db');
-const { TredyeFlowService } = require('../src/index');
+const { TradeBlockViewService } = require('../src/index');
 
 function buildFixtureCandles(obBot, obTop, finalLtp, bull = true, baseTimeSec = 1762403100) {
   const step = obTop - obBot || finalLtp * 0.0025;
@@ -125,8 +125,8 @@ test('AggressorTracker.profile: buy/sell volume by price, binned over the traded
 });
 
 test('fix1: Upstox book ratio never overwrites buy_pct; reliable aggressor % does', () => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'tredye-fix1-'));
-  const svc = new TredyeFlowService({ dryRun: true, dbPath: path.join(tmp, 'f.db'), envPath: path.join(tmp, 'none.env') });
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'trade-block-view-fix1-'));
+  const svc = new TradeBlockViewService({ dryRun: true, dbPath: path.join(tmp, 'f.db'), envPath: path.join(tmp, 'none.env') });
   try {
     svc.state.stocksBySymbol.set('ABC', { symbol: 'ABC', ltp: 100, buy_pct: 58, buy_pct_src: 'UPSTOX_TAPE' });
     // Book says 90% bids, aggressor tracker has no data yet → keep tape's 58
@@ -329,7 +329,7 @@ test('fix5: live LTP fills horizons only when the poll is on time; old sessions 
 });
 
 test('fix5: DB round trip, migration of older alerts table, and edge report grouping', () => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'tredye-fix5-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'trade-block-view-fix5-'));
   const dbPath = path.join(tmp, 'old.db');
   // Simulate an older DB without sector/source_mode columns
   const { DatabaseSync } = require('node:sqlite');
@@ -402,9 +402,9 @@ test('edge report: flat closes are neither win nor loss; out-of-session alerts a
 });
 
 test('live alerts are not evaluated while the market is closed; disconnected Upstox shows no data', async () => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'tredye-mktgate-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'trade-block-view-mktgate-'));
   const make = nowIso => {
-    const svc = new TredyeFlowService({
+    const svc = new TradeBlockViewService({
       dryRun: true,
       dbPath: path.join(tmp, `${nowIso.slice(0, 13)}.db`),
       envPath: path.join(tmp, 'none.env'),
@@ -452,7 +452,7 @@ test('live alerts are not evaluated while the market is closed; disconnected Ups
     assert.equal(open.svc.getPublicState().alertsPaused, null);
   } finally { open.svc.store.close(); }
 
-  const disconnected = new TredyeFlowService({
+  const disconnected = new TradeBlockViewService({
     dryRun: true, dbPath: path.join(tmp, 'disc.db'), envPath: path.join(tmp, 'none.env'),
     upstox: { accessToken: '', tokenFile: path.join(tmp, 'no-token.json'), instrumentsFile: path.join(tmp, 'no-inst.json') },
     now: () => Date.parse('2026-11-20T11:00:00+05:30'),
@@ -466,8 +466,8 @@ test('live alerts are not evaluated while the market is closed; disconnected Ups
 });
 
 test('fix5: service creates outcomes only for live data and exposes /api/edge-report shape', () => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'tredye-fix5svc-'));
-  const svc = new TredyeFlowService({ dryRun: true, dbPath: path.join(tmp, 's.db'), envPath: path.join(tmp, 'none.env') });
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'trade-block-view-fix5svc-'));
+  const svc = new TradeBlockViewService({ dryRun: true, dbPath: path.join(tmp, 's.db'), envPath: path.join(tmp, 'none.env') });
   try {
     const alert = { symbol: 'Q', type: 'IN_ZONE', side: 'BULL', title: 't', message: 'm', ltp: 50, createdAt: Date.now() };
     const id = svc.store.insertAlert(alert);

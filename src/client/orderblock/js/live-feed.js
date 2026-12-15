@@ -1,4 +1,4 @@
-/* OrderBlock 5-Stage Visual Funnel Live Feed (Real-Time Upstox NSE F&O) */
+/* Trade Block View live feed (Upstox NSE equities) */
 (function () {
   "use strict";
   var feed = window.OBF_FEED = {

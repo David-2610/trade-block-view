@@ -71,8 +71,8 @@ test('verdicts weigh the gap against its noise', () => {
 });
 
 test('the after-close refresh only runs once a session has closed and its data is missing', () => {
-  const { TredyeFlowService } = require('../src/service/flow-service');
-  const run = TredyeFlowService.prototype.maybeRefreshRuleTrend;
+  const { TradeBlockViewService } = require('../src/service/flow-service');
+  const run = TradeBlockViewService.prototype.maybeRefreshRuleTrend;
   const ist = (d, h, m) => Date.parse(`${d}T${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:00+05:30`);
   const svc = (trendTo, extra = {}) => ({
     upstox: { isConnected: () => true },

@@ -2,7 +2,7 @@
 
 /**
  * Order-flow inputs computed from a stock's own intraday tape (1-minute candles), so the 5 flow
- * checks and the strength score can run on today's data when the Tredye feed is stale.
+ * checks and the strength score can run on today's data when the order-flow feed is stale.
  *
  *   poc     price with the most traded volume (each bar's volume spread evenly over its high–low)
  *   cvd     cumulative volume delta by the bar tick rule: a bar closing above its open (or, if

@@ -1,7 +1,7 @@
 'use strict';
 
 function printDryRunSummary(state, store) {
-  console.log('=== TREDYE FLOW ALERTS — DRY RUN SUMMARY ===');
+  console.log('=== TRADE BLOCK VIEW BY DAVID — DRY RUN SUMMARY ===');
   console.log(`Source Mode: ${state.sourceMode}`);
   console.log(`\nTop ${state.topBull.length} BULLISH (BUY OB Setups):`);
   for (const c of state.topBull) {

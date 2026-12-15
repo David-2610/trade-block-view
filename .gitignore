@@ -3,18 +3,18 @@ node_modules/
 out/
 next-env.d.ts
 .env
-.env*.local
+.env.*
+!.env.example
+.env-*
 .session-cookie
-data/*.db
-data/*.db-wal
-data/*.db-shm
-data/upstox-token.json
+data/
 *.log
 scripts/*.plist
 .recon/
 .DS_Store
 
-data/backtest-cache/
-data/live-candles/
-data/futures-oi/
-data/*.json
+coverage/
+*.tsbuildinfo
+Thumbs.db
+docs/demo.gif
+docs/preview-edge.jpg

@@ -363,8 +363,8 @@
         setFormStatus(
           msgEl,
           paused
-            ? 'Ambient FX paused. Order Block stage saves CPU & GPU until resumed.'
-            : 'Ambient FX enabled on Order Block stage.',
+            ? 'Ambient FX paused. Trade Block View saves CPU & GPU until resumed.'
+            : 'Ambient FX enabled in Trade Block View.',
           'ok'
         );
       }

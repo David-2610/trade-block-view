@@ -29,7 +29,7 @@ const { FlowStore } = require('../store/db');
 const { createDashboardServer } = require('../server/server');
 const { printDryRunSummary } = require('./dry-run-printer');
 
-class TredyeFlowService {
+class TradeBlockViewService {
   constructor(options = {}) {
     const dataBaseDir = options.dbPath ? path.dirname(options.dbPath) : path.join(process.cwd(), 'data');
     this.envFile =
@@ -1184,9 +1184,9 @@ class TredyeFlowService {
     const timeout = 15 * 60000;
     execFile(process.execPath, args, { cwd: root, timeout, maxBuffer: 16 << 20 }, (err, _stdout, stderr) => {
       this.ruleTrendRunning = false;
-      if (err) console.warn(`[rule-trend] ${TredyeFlowService.ruleTrendFailure(err, stderr, timeout)}`);
+      if (err) console.warn(`[rule-trend] ${TradeBlockViewService.ruleTrendFailure(err, stderr, timeout)}`);
       else {
-        const note = TredyeFlowService.lastLine(stderr);
+        const note = TradeBlockViewService.lastLine(stderr);
         console.log(`[rule-trend] refreshed through ${this.getObRuleTrend()?.to || '?'}${note ? ` (${note})` : ''}`);
       }
     });
@@ -1200,7 +1200,7 @@ class TredyeFlowService {
   /** Why the refresh child failed: timed out, or its exit code and last stderr line (not the command line). */
   static ruleTrendFailure(err, stderr, timeoutMs) {
     const why = err.killed ? `timed out after ${Math.round(timeoutMs / 60000)} min` : `exit ${err.code ?? err.signal ?? '?'}`;
-    const detail = TredyeFlowService.lastLine(stderr) || String(err.message || '').split('\n')[0];
+    const detail = TradeBlockViewService.lastLine(stderr) || String(err.message || '').split('\n')[0];
     return `refresh failed (${why}): ${detail}`;
   }
 
@@ -1431,11 +1431,11 @@ class TredyeFlowService {
       server.listen(this.port, '127.0.0.1', resolve);
     });
 
-    console.log(`🚀 Tredye Flow Alerts running at ${this.dashboardUrl}`);
+    console.log(`🚀 Trade Block View by David running at ${this.dashboardUrl}`);
 
     await this.runPollCycle();
     this.startPollLoop();
   }
 }
 
-module.exports = { TredyeFlowService };
+module.exports = { TradeBlockViewService };

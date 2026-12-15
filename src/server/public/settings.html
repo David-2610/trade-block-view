@@ -5,7 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
   <script>(function(){try{var m=/(?:^|;\s*)ob_theme=(light|dark)(?:;|$)/.exec(document.cookie);var ov=m?m[1]:null;var mqL=window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)');var mqD=window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)');var sys=(mqL&&mqL.matches)?'light':(mqD&&mqD.matches)?'dark':'dark';var t=ov||sys;var r=document.documentElement;r.setAttribute('data-theme',t);r.style.colorScheme=t;var mc=document.querySelector('meta[name="color-scheme"]');if(mc)mc.content=ov||'light dark';}catch(e){}})();</script>
-  <title>Settings · Upstox API &amp; Terminal</title>
+  <title>Settings · Trade Block View by David</title>
+<link rel="icon" href="/trade-block-view.svg">
+<meta name="application-name" content="Trade Block View">
+<meta name="description" content="Explore NSE market breadth, intraday movers, liquidity and order blocks with live Upstox data.">
   <link rel="stylesheet" href="/vendor/fonts.css">
   <link rel="stylesheet" href="/theme-ob.css">
   <link rel="stylesheet" href="/static/settings/settings.css">
@@ -17,10 +20,10 @@
   <main class="settings-main">
     <header class="settings-header">
       <div class="settings-title-wrap">
-        <h1>Settings</h1>
+        <h1>Settings · Trade Block View by David</h1>
         <span id="settingsMarketPill" class="market-status-pill" role="status" aria-live="off" title="NSE session status (IST)">NSE Closed · opens —</span>
       </div>
-      <a href="/app/orderblock" class="btn-ui">← Back to Order Block</a>
+      <a href="/app/orderblock" class="btn-ui">← Back to dashboard</a>
     </header>
 
     <section class="card-section" id="upstoxSection" aria-labelledby="upstoxHeading">
@@ -188,7 +191,7 @@
             </select>
           </label>
           <p id="fxHelpText" class="help-text">
-        Control continuous background particles, spine comet, sweep light, tile shimmer, and glow pulses on the Order Block terminal. Live quotes and the hover inspector always stay active.
+        Control continuous background particles, spine comet, sweep light, tile shimmer, and glow pulses on Trade Block View. Live quotes and the hover inspector always stay active.
       </p>
 
       <div class="btn-row">
